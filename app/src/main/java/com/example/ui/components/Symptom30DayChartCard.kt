@@ -18,6 +18,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +39,7 @@ fun Symptom30DayChartCard(
     summary: Symptom30DaySummary,
     activePhaseId: PhaseId,
     hairline: Color,
+    onOpenSymptoms: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val activePhaseColors = phaseColorsFor(activePhaseId)
@@ -85,12 +87,13 @@ fun Symptom30DayChartCard(
             }
 
             // 30-day bar timeline Canvas
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(104.dp)
-                    .testTag("symptom_30_day_canvas")
-            ) {
+            if (summary.totalLoggedCount > 0) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(104.dp)
+                        .testTag("symptom_30_day_canvas")
+                ) {
                 val buckets = summary.dailyBuckets
                 if (buckets.isEmpty()) return@Canvas
 
@@ -149,26 +152,38 @@ fun Symptom30DayChartCard(
                     }
                 }
             }
+            }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
+            if (summary.totalLoggedCount > 0) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = summary.startDate.toShortString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "15d ago",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "Today",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = activePhaseColors.accent
+                    )
+                }
+            } else {
                 Text(
-                    text = summary.startDate.toShortString(),
-                    style = MaterialTheme.typography.labelSmall,
+                    text = "Nothing logged in the last 30 days yet. Open the Symptoms tab and tap \"Log for Today\" on anything you feel.",
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Text(
-                    text = "15d ago",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = "Today",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = activePhaseColors.accent
-                )
+                TextButton(onClick = onOpenSymptoms) {
+                    Text("Open Symptoms")
+                }
             }
 
             if (summary.topSymptoms.isNotEmpty()) {
@@ -233,12 +248,6 @@ fun Symptom30DayChartCard(
                         }
                     }
                 }
-            } else {
-                Text(
-                    text = "Tap \"Log for Today\" on any symptom above to track patterns across the last 30 days.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
 
             Spacer(modifier = Modifier.height(2.dp))

@@ -295,7 +295,8 @@ fun CycleWiseApp(
                                 uiState = uiState,
                                 onSelectDay = viewModel::selectCycleDay,
                                 onToggleHormone = viewModel::toggleHormoneVisibility,
-                                onDeleteLog = viewModel::deleteSymptomLog
+                                onDeleteLog = viewModel::deleteSymptomLog,
+                                onOpenSymptoms = { currentDestination = AppDestination.SYMPTOMS }
                             )
                         }
                     }

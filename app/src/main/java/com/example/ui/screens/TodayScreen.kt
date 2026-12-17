@@ -358,6 +358,20 @@ fun TodayScreen(
             )
         }
 
+        // Gentle, persistent note: estimates are educational, not medical advice
+        item {
+            Text(
+                text = "CycleWise offers general cycle education, not medical advice. Phase, hormone and symptom estimates are modeled from a typical cycle and cannot diagnose or predict your individual hormones or ovulation. Talk to a doctor about anything that worries you.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 640.dp)
+                    .padding(horizontal = 4.dp)
+                    .testTag("medical_disclaimer")
+            )
+        }
+
         item { Spacer(modifier = Modifier.height(10.dp)) }
     }
 }
@@ -464,20 +478,25 @@ private fun DailyInsightCard(
                 AnimatedHormoneBar(
                     label = "Estradiol (E2)",
                     targetValue = insight.hormoneLevels.estrogen,
-                    clinicalText = "${insight.clinicalValues.estradiolPgMl} pg/mL",
+                    clinicalText = "~${insight.clinicalValues.estradiolPgMl} pg/mL",
                     barColor = HormoneEstradiolColor
                 )
                 AnimatedHormoneBar(
                     label = "Progesterone (P4)",
                     targetValue = insight.hormoneLevels.progesterone,
-                    clinicalText = "${insight.clinicalValues.progesteroneNgMl} ng/mL",
+                    clinicalText = "~${insight.clinicalValues.progesteroneNgMl} ng/mL",
                     barColor = HormoneProgesteroneColor
                 )
                 AnimatedHormoneBar(
-                    label = "LH Surge",
+                    label = if (insight.hormoneLevels.lh >= 0.8f) "LH Surge" else "Luteinizing (LH)",
                     targetValue = insight.hormoneLevels.lh,
-                    clinicalText = "${insight.clinicalValues.lhIuL} IU/L",
+                    clinicalText = "~${insight.clinicalValues.lhIuL} IU/L",
                     barColor = HormoneLhColor
+                )
+                Text(
+                    text = "Modeled from a typical cycle, not lab results.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -551,7 +570,8 @@ private fun PhysiologySnapshotCard(
     modifier: Modifier = Modifier
 ) {
     val state = insight.phase.physiologicalState
-    val bbtFormatted = if (state.basalBodyTempShiftC > 0) "+${state.basalBodyTempShiftC}°C" else "${state.basalBodyTempShiftC}°C"
+    val bbtShift = if (state.basalBodyTempShiftC > 0) "+${state.basalBodyTempShiftC}°C" else "${state.basalBodyTempShiftC}°C"
+    val bbtFormatted = if (insight.loggedBbtCelsius != null) bbtShift else "Est. $bbtShift"
     val kcalFormatted = if (state.metabolismKcalShift > 0) "+${state.metabolismKcalShift} kcal/day" else "Baseline"
 
     Surface(
@@ -565,7 +585,7 @@ private fun PhysiologySnapshotCard(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Physiology & neurochemistry",
+                text = "Physiology & neurochemistry · phase estimates",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.secondary
             )

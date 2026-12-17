@@ -61,6 +61,7 @@ fun HormonesScreen(
     onSelectDay: (Int) -> Unit,
     onToggleHormone: (estrogen: Boolean?, progesterone: Boolean?, lh: Boolean?, fsh: Boolean?) -> Unit,
     onDeleteLog: (Long) -> Unit,
+    onOpenSymptoms: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val insight = uiState.dailyInsight ?: return
@@ -105,6 +106,7 @@ fun HormonesScreen(
                 summary = summary30Day,
                 activePhaseId = insight.phase.id,
                 hairline = hairline,
+                onOpenSymptoms = onOpenSymptoms,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 640.dp)
