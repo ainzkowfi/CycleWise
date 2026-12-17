@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">CycleWise</string>
+    <string name="nav_today">Today</string>
+    <string name="nav_curves">Hormones</string>
+    <string name="nav_symptoms">Symptoms</string>
+    <string name="nav_care">Care</string>
+    <string name="offline_badge">100% On-Device · Private</string>
+    <string name="day_label_prefix">Day</string>
+    <string name="ovulation_window_badge">Ovulatory Window</string>
+    <string name="fertile_window_badge">Fertile Window</string>
+    <string name="cycle_settings_title">Cycle Rhythm Settings</string>
+    <string name="symptom_search_placeholder">Search how you feel (e.g., bloating, fatigue, cravings)</string>
+    <string name="partner_tip_copied">Partner tip copied to clipboard</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "CycleWise",
+  "description": "Offline-first female physiology knowledge base, dynamic cycle prediction engine, hormone curve visualizer, and symptom-to-cause guide.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
