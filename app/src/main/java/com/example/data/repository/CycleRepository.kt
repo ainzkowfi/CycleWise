@@ -69,7 +69,7 @@ class CycleRepository(
             averageCycleLength = config.averageCycleLength,
             targetDate = targetDate
         )
-        val (bbt, baseline, fluid) = extractSignalsForDay(cycleDay, signals)
+        val (bbt, baseline, fluid) = extractSignalsForDay(cycleDay, targetDate, signals)
         return CycleEngine.getDailyInsight(
             lastPeriodStartDate = config.lastPeriodStartDate,
             averageCycleLength = config.averageCycleLength,
@@ -80,7 +80,8 @@ class CycleRepository(
             onHormonalBirthControl = config.onHormonalBirthControl,
             loggedBbtCelsius = bbt,
             bbtBaselineCelsius = baseline,
-            loggedCervicalFluid = fluid
+            loggedCervicalFluid = fluid,
+            bbtHistoryCelsius = bbtHistoryUpTo(targetDate, signals)
         )
     }
 
@@ -89,29 +90,48 @@ class CycleRepository(
         cycleDay: Int,
         signals: List<DailySignalEntity> = emptyList()
     ): DailyInsight {
-        val (bbt, baseline, fluid) = extractSignalsForDay(cycleDay, signals)
+        val targetDate = config.lastPeriodStartDate.plusDays(cycleDay - 1)
+        val (bbt, baseline, fluid) = extractSignalsForDay(cycleDay, targetDate, signals)
         return CycleEngine.getInsightForCycleDay(
             cycleDay = cycleDay,
             config = config,
             loggedBbtCelsius = bbt,
             bbtBaselineCelsius = baseline,
-            loggedCervicalFluid = fluid
+            loggedCervicalFluid = fluid,
+            bbtHistoryCelsius = bbtHistoryUpTo(targetDate, signals)
         )
     }
 
     private fun extractSignalsForDay(
         cycleDay: Int,
+        targetDate: SimpleDate,
         signals: List<DailySignalEntity>
     ): Triple<Double?, Double, CervicalFluidType?> {
-        val daySignal = signals.firstOrNull { it.cycleDay == cycleDay }
+        val targetIso = targetDate.toIsoString()
+        val daySignal = signals.firstOrNull { it.dateIso == targetIso }
         val bbt = daySignal?.bbtCelsius
         val fluid = daySignal?.cervicalFluidName?.let { name ->
             CervicalFluidType.entries.firstOrNull { it.name == name }
         }
-        val earlyTemps = signals.filter { it.cycleDay in 1..10 && it.bbtCelsius != null }
+        val cycleStartIso = targetDate.plusDays(-(cycleDay - 1)).toIsoString()
+        val earlyTemps = signals
+            .filter { it.bbtCelsius != null && it.dateIso in cycleStartIso..targetIso }
+            .sortedBy { it.dateIso }
+            .take(10)
             .mapNotNull { it.bbtCelsius }
         val baseline = if (earlyTemps.isNotEmpty()) earlyTemps.average() else CycleEngine.DEFAULT_BBT_BASELINE_C
         return Triple(bbt, baseline, fluid)
+    }
+
+    /** Up to nine most recent BBT readings on or before [targetDate], oldest first. */
+    private fun bbtHistoryUpTo(targetDate: SimpleDate, signals: List<DailySignalEntity>): List<Double> {
+        val targetIso = targetDate.toIsoString()
+        return signals
+            .filter { it.bbtCelsius != null && it.dateIso <= targetIso }
+            .sortedBy { it.dateIso }
+            .distinctBy { it.dateIso }
+            .mapNotNull { it.bbtCelsius }
+            .takeLast(9)
     }
 
     fun generateHormoneCurve(config: CycleConfiguration): List<HormoneDataPoint> {
@@ -133,11 +153,11 @@ class CycleRepository(
         bbtCelsius: Double?,
         cervicalFluid: CervicalFluidType?
     ) {
-        val key = "day_$cycleDay"
+        val key = dateIso
         if (bbtCelsius == null && cervicalFluid == null) {
-            dailySignalDao.deleteSignal(key)
+            dailySignalDao.deleteSignalsForDate(dateIso)
         } else {
-            dailySignalDao.upsertSignal(
+            dailySignalDao.replaceSignal(
                 DailySignalEntity(
                     cycleDayKey = key,
                     dateIso = dateIso,

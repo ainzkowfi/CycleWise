@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "symptom_logs")
@@ -48,7 +49,7 @@ interface SymptomLogDao {
 
 @Dao
 interface DailySignalDao {
-    @Query("SELECT * FROM daily_signals ORDER BY cycleDay ASC")
+    @Query("SELECT * FROM daily_signals ORDER BY dateIso ASC")
     fun observeAllSignals(): Flow<List<DailySignalEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -56,4 +57,17 @@ interface DailySignalDao {
 
     @Query("DELETE FROM daily_signals WHERE cycleDayKey = :key")
     suspend fun deleteSignal(key: String)
+
+    @Query("DELETE FROM daily_signals WHERE dateIso = :dateIso")
+    suspend fun deleteSignalsForDate(dateIso: String)
+
+    /**
+     * One row per calendar date: clears any legacy day-keyed row for that date
+     * before writing the date-keyed row.
+     */
+    @Transaction
+    suspend fun replaceSignal(signal: DailySignalEntity) {
+        deleteSignalsForDate(signal.dateIso)
+        upsertSignal(signal)
+    }
 }

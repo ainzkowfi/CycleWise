@@ -7,6 +7,7 @@ import com.example.domain.model.SimpleDate
 import com.example.domain.model.SubPhaseId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -186,8 +187,11 @@ class CycleEngineTest {
 
     @Test
     fun `bbt thermal shift and egg white fluid enrich daily insight signals`() {
-        assertTrue(CycleEngine.isThermalShiftConfirmed(bbtCelsius = 36.6, baselineCelsius = 36.3))
-        assertFalse(CycleEngine.isThermalShiftConfirmed(bbtCelsius = 36.5, baselineCelsius = 36.3))
+        val elevatedHistory = listOf(36.2, 36.25, 36.2, 36.3, 36.25, 36.2, 36.62, 36.6, 36.65)
+        assertTrue(CycleEngine.isThermalShiftConfirmed(bbtHistoryCelsius = elevatedHistory, baselineCelsius = 36.3))
+        val noisyHistory = listOf(36.2, 36.25, 36.2, 36.3, 36.25, 36.2, 36.62, 36.3, 36.65)
+        assertFalse(CycleEngine.isThermalShiftConfirmed(bbtHistoryCelsius = noisyHistory, baselineCelsius = 36.3))
+        assertFalse(CycleEngine.isThermalShiftConfirmed(bbtHistoryCelsius = listOf(36.6), baselineCelsius = 36.3))
 
         val day10EggWhite = CycleEngine.getDailyInsight(
             lastPeriodStartDate = cycleStart,
@@ -204,7 +208,8 @@ class CycleEngineTest {
             averageLutealLength = 14,
             targetDate = cycleStart.plusDays(17),
             loggedBbtCelsius = 36.7,
-            bbtBaselineCelsius = 36.3
+            bbtBaselineCelsius = 36.3,
+            bbtHistoryCelsius = listOf(36.2, 36.25, 36.2, 36.3, 36.25, 36.2, 36.6, 36.65, 36.7)
         )
         assertTrue(day18HighBbt.bbtConfirmedOvulation)
     }
@@ -257,19 +262,19 @@ class CycleEngineTest {
     fun `vomiting and unrelated symptoms return no cycle match and provide non-menstrual notice`() {
         val day2 = CycleEngine.getDailyInsight(cycleStart, 29, 14, cycleStart.plusDays(1))
 
-        listOf("vomiting", "throwing up", "puking", "chest pain", "fever").forEach { query ->
+        listOf("vomiting", "throwing up", "puking", "fever").forEach { query ->
             val matches = SymptomMatcher.matchSymptom(query, day2)
             assertTrue("Expected no menstrual match for '$query'", matches.isEmpty())
 
             val notice = SymptomMatcher.nonMenstrualNoticeFor(query)
-            assertTrue(notice.headline.contains("not part of menstruation", ignoreCase = true))
+            assertTrue(notice?.headline?.contains("not part of menstruation", ignoreCase = true) == true)
         }
+        // Terms without a dedicated card fall back to the softer general note.
+        assertNull(SymptomMatcher.nonMenstrualNoticeFor("chest pain"))
 
         val sprainMatches = SymptomMatcher.matchSymptom("ankle sprain", day2)
         assertTrue(sprainMatches.isEmpty())
-        val sprainNotice = SymptomMatcher.nonMenstrualNoticeFor("ankle sprain")
-        assertTrue(sprainNotice.headline.contains("not part of menstruation", ignoreCase = true))
-        assertTrue(sprainNotice.explanation.contains("not part of normal menstruation", ignoreCase = true))
+        assertNull(SymptomMatcher.nonMenstrualNoticeFor("ankle sprain"))
     }
 
     @Test

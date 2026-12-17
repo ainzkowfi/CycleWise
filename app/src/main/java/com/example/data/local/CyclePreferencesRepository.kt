@@ -48,7 +48,7 @@ class CyclePreferencesRepository(private val context: Context) {
             .coerceIn(CycleEngine.MIN_CYCLE_LENGTH, CycleEngine.MAX_CYCLE_LENGTH)
         val periodDur = (prefs[Keys.TYPICAL_PERIOD_DURATION] ?: 5)
             .coerceIn(CycleEngine.MIN_PERIOD_DURATION, CycleEngine.MAX_PERIOD_DURATION)
-        val lutealLen = (prefs[Keys.AVERAGE_LUTEAL_LENGTH] ?: 14)
+        val lutealLen = (prefs[Keys.AVERAGE_LUTEAL_LENGTH] ?: 13)
             .coerceIn(CycleEngine.MIN_LUTEAL_LENGTH, CycleEngine.MAX_LUTEAL_LENGTH)
         val goal = prefs[Keys.PRIMARY_GOAL]?.let { name ->
             CycleGoal.entries.firstOrNull { it.name == name }

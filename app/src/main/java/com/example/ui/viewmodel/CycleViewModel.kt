@@ -61,7 +61,7 @@ data class CycleUiState(
         lastPeriodStartDate = SimpleDate.today().plusDays(-13),
         averageCycleLength = 28,
         typicalPeriodDuration = 5,
-        averageLutealLength = 14,
+        averageLutealLength = 13,
         primaryGoal = CycleGoal.UNDERSTANDING_BODY,
         onHormonalBirthControl = false,
         hasCompletedOnboarding = false
