@@ -35,14 +35,16 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Spa
+import androidx.compose.material.icons.outlined.DirectionsRun
+import androidx.compose.material.icons.outlined.Opacity
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -69,16 +71,21 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.knowledge.PhysiologyKnowledgeBase
 import com.example.domain.engine.CycleEngine
+import com.example.domain.model.CervicalFluidType
 import com.example.domain.model.DailyInsight
+import com.example.ui.components.CozyUpdateCard
 import com.example.ui.components.CycleMotion
 import com.example.ui.components.PhaseProportionBar
+import com.example.ui.components.SmartSignalsCard
 import com.example.ui.components.pressScale
 import com.example.ui.theme.HormoneEstradiolColor
 import com.example.ui.theme.HormoneLhColor
 import com.example.ui.theme.HormoneProgesteroneColor
 import com.example.ui.theme.phaseColorsFor
 import com.example.ui.viewmodel.CycleUiState
+import com.example.ui.viewmodel.UpdateState
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -90,13 +97,19 @@ fun TodayScreen(
     onNavigateToHormones: () -> Unit,
     onNavigateToSymptoms: (String?) -> Unit,
     onOpenSettings: () -> Unit,
+    onLogBbt: (Double?) -> Unit,
+    onLogCervicalFluid: (CervicalFluidType?) -> Unit,
+    onToggleHormonalBc: (Boolean) -> Unit,
+    onUpdateNow: () -> Unit,
+    onDismissUpdate: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val insight = uiState.dailyInsight ?: return
     val phaseColors = phaseColorsFor(insight.phase.id)
     val boundaries = CycleEngine.computeBoundaries(
         averageCycleLength = insight.cycleLength,
-        averageLutealLength = insight.lutealLength
+        averageLutealLength = insight.lutealLength,
+        typicalPeriodDuration = insight.periodDuration
     )
     val hairline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
 
@@ -108,7 +121,26 @@ fun TodayScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // 1. Editorial Botanical Hero Card with integrated Day Stepper
+        // Gentle, dismissible update prompt (only when a newer release exists)
+        val update = uiState.updateState
+        val showUpdateCard = (update is UpdateState.Available && !update.dismissedFromHome) ||
+            update is UpdateState.Downloading ||
+            update is UpdateState.NeedsInstallPermission
+        if (showUpdateCard) {
+            item {
+                CozyUpdateCard(
+                    updateState = update,
+                    hairline = hairline,
+                    onUpdateNow = onUpdateNow,
+                    onDismiss = onDismissUpdate,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 640.dp)
+                )
+            }
+        }
+
+        // 1. Editorial Botanical Hero Card with integrated Day Stepper (no On-Device/Offline badge)
         item {
             Surface(
                 modifier = Modifier
@@ -150,7 +182,7 @@ fun TodayScreen(
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.Start,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Surface(
@@ -162,23 +194,6 @@ fun TodayScreen(
                                     style = MaterialTheme.typography.labelLarge,
                                     color = phaseColors.onContainer,
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                                )
-                            }
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Lock,
-                                    contentDescription = "On-device private calculation",
-                                    modifier = Modifier.size(13.dp),
-                                    tint = MaterialTheme.colorScheme.secondary
-                                )
-                                Text(
-                                    text = "On-Device",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -209,7 +224,9 @@ fun TodayScreen(
                                 }
                                 Text(
                                     text = "/ ${insight.cycleLength}",
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontFeatureSettings = "tnum"
+                                    ),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(bottom = 5.dp)
                                 )
@@ -237,47 +254,83 @@ fun TodayScreen(
                             }
                         }
 
+                        val warmPhrase = PhysiologyKnowledgeBase.warmHeroPhrase(
+                            subPhaseId = insight.subPhaseId,
+                            cycleDay = insight.cycleDay,
+                            periodDuration = insight.periodDuration,
+                            onHormonalBirthControl = insight.onHormonalBirthControl
+                        )
+                        val daysLabel = if (insight.daysUntilNextPeriod == 1) {
+                            "1 day until next period"
+                        } else {
+                            "${insight.daysUntilNextPeriod} days until next period"
+                        }
+
                         Text(
-                            text = insight.subPhaseLabel,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = phaseColors.accent
+                            text = "$warmPhrase • $daysLabel",
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = phaseColors.accent,
+                            modifier = Modifier.testTag("hero_warm_subtitle")
                         )
 
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            MetricPill(
-                                icon = Icons.Filled.CalendarMonth,
-                                text = "Ovulation ~Day ${insight.predictedOvulationDay}"
-                            )
-                            MetricPill(
-                                icon = Icons.Outlined.Spa,
-                                text = "${insight.daysUntilNextPeriod}d to next period"
-                            )
-                            if (insight.isFertileWindow) {
-                                Surface(
-                                    color = phaseColors.container,
-                                    shape = RoundedCornerShape(50.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        val showBadges = insight.isFertileWindow ||
+                            insight.onHormonalBirthControl ||
+                            insight.bbtConfirmedOvulation ||
+                            (insight.loggedCervicalFluid == CervicalFluidType.EGG_WHITE && !insight.onHormonalBirthControl)
+
+                        if (showBadges) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (insight.isFertileWindow) {
+                                    Surface(
+                                        color = phaseColors.container,
+                                        shape = RoundedCornerShape(50.dp),
+                                        modifier = Modifier.testTag("fertile_window_badge")
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.AutoAwesome,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(14.dp),
-                                            tint = phaseColors.onContainer
-                                        )
-                                        Text(
-                                            text = "Fertile Window",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = phaseColors.onContainer,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.AutoAwesome,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp),
+                                                tint = phaseColors.onContainer
+                                            )
+                                            Text(
+                                                text = "Fertile Window",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = phaseColors.onContainer,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
                                     }
+                                }
+                                if (insight.onHormonalBirthControl) {
+                                    MetricPill(
+                                        icon = Icons.Outlined.VerifiedUser,
+                                        text = "Hormonal BC · Ovulation Suppressed",
+                                        tag = "hormonal_bc_hero_pill"
+                                    )
+                                }
+                                if (insight.bbtConfirmedOvulation) {
+                                    MetricPill(
+                                        icon = Icons.Filled.CheckCircle,
+                                        text = "BBT Confirmed",
+                                        tag = "bbt_confirmed_hero_pill"
+                                    )
+                                }
+                                if (insight.loggedCervicalFluid == CervicalFluidType.EGG_WHITE && !insight.onHormonalBirthControl) {
+                                    MetricPill(
+                                        icon = Icons.Outlined.Opacity,
+                                        text = "Egg-White Fluid",
+                                        tag = "egg_white_hero_pill"
+                                    )
                                 }
                             }
                         }
@@ -291,7 +344,7 @@ fun TodayScreen(
             }
         }
 
-        // 2. Clean Horizontal Benchmark Strip (no heavy outer box)
+        // 2. Clean Horizontal Benchmark Strip
         item {
             Row(
                 modifier = Modifier
@@ -304,7 +357,12 @@ fun TodayScreen(
                 if (uiState.isInspectingCustomDay) {
                     AssistChip(
                         onClick = onResetToToday,
-                        label = { Text("Today (D${uiState.todayCycleDay})") },
+                        label = {
+                            Text(
+                                text = "Today (D${uiState.todayCycleDay})",
+                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
+                            )
+                        },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Filled.Restore,
@@ -324,7 +382,12 @@ fun TodayScreen(
                     FilterChip(
                         selected = selected,
                         onClick = { onSelectDay(day) },
-                        label = { Text("Day $day") },
+                        label = {
+                            Text(
+                                text = "Day $day",
+                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
+                            )
+                        },
                         interactionSource = chipInteraction,
                         shape = RoundedCornerShape(50.dp),
                         colors = FilterChipDefaults.filterChipColors(
@@ -346,12 +409,15 @@ fun TodayScreen(
                     onClick = onOpenSettings,
                     modifier = Modifier.testTag("adjust_cycle_button")
                 ) {
-                    Text("${insight.cycleLength}d / ${insight.lutealLength}d")
+                    Text(
+                        text = "${insight.cycleLength}d / ${insight.lutealLength}d",
+                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
+                    )
                 }
             }
         }
 
-        // 3. Daily Insight Card
+        // 3. Daily Insight & Infos Card (prioritized at top before chart)
         item {
             DailyInsightCard(
                 insight = insight,
@@ -363,9 +429,9 @@ fun TodayScreen(
             )
         }
 
-        // 4. Physiology Snapshot Card
+        // 4. Active Phase Advices (placed directly above optional Smart Signals)
         item {
-            PhysiologySnapshotCard(
+            ActivePhaseAdviceCard(
                 insight = insight,
                 hairline = hairline,
                 modifier = Modifier
@@ -374,7 +440,7 @@ fun TodayScreen(
             )
         }
 
-        // 5. Expected Bodily Reactions Card
+        // 5. Expected Bodily Reactions & Quick Symptom Check Card
         item {
             ExpectedReactionsCard(
                 insight = insight,
@@ -386,15 +452,45 @@ fun TodayScreen(
             )
         }
 
+        // 6. Physiology Snapshot Card
+        item {
+            PhysiologySnapshotCard(
+                insight = insight,
+                hairline = hairline,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 640.dp)
+            )
+        }
+
+        // 7. Optional Smart Signals Card (BBT, Cervical Fluid, Birth Control Toggle)
+        item {
+            SmartSignalsCard(
+                insight = insight,
+                hairline = hairline,
+                onLogBbt = onLogBbt,
+                onLogCervicalFluid = onLogCervicalFluid,
+                onToggleHormonalBc = onToggleHormonalBc,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 640.dp)
+            )
+        }
+
         item { Spacer(modifier = Modifier.height(10.dp)) }
     }
 }
 
 @Composable
-private fun MetricPill(icon: ImageVector, text: String) {
+private fun MetricPill(
+    icon: ImageVector,
+    text: String,
+    tag: String? = null
+) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-        shape = RoundedCornerShape(50.dp)
+        shape = RoundedCornerShape(50.dp),
+        modifier = if (tag != null) Modifier.testTag(tag) else Modifier
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -474,6 +570,30 @@ private fun DailyInsightCard(
                 }
             }
 
+            Surface(
+                color = phaseColors.container.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("goal_focus_note")
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = "FOCUS · ${insight.primaryGoal.badgeLabel.uppercase()}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = phaseColors.accent
+                    )
+                    Text(
+                        text = insight.goalFocusNote,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+
             HorizontalDivider(thickness = 0.7.dp, color = hairline)
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -501,7 +621,7 @@ private fun DailyInsightCard(
                 onClick = onNavigateToHormones,
                 modifier = Modifier.testTag("view_hormone_curves_button")
             ) {
-                Text("Explore Full Interactive Hormone Curves")
+                Text("Explore Full Interactive Hormone Chart")
                 Spacer(modifier = Modifier.width(6.dp))
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
@@ -719,6 +839,91 @@ private fun ExpectedReactionsCard(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActivePhaseAdviceCard(
+    insight: DailyInsight,
+    hairline: Color,
+    modifier: Modifier = Modifier
+) {
+    val phaseColors = phaseColorsFor(insight.phase.id)
+
+    Surface(
+        modifier = modifier.testTag("active_advice_card"),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.8.dp, hairline)
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "ACTIVE ADVICE · ${insight.phase.name.uppercase()}",
+                style = MaterialTheme.typography.labelSmall,
+                color = phaseColors.accent
+            )
+
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Restaurant,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .size(18.dp),
+                    tint = MaterialTheme.colorScheme.secondary
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Nourishment",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    insight.careRecommendation.nutrition.take(2).forEach { tip ->
+                        Text(
+                            text = "• $tip",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(thickness = 0.7.dp, color = hairline)
+
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.DirectionsRun,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .size(18.dp),
+                    tint = phaseColors.accent
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Movement & Pacing",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    insight.careRecommendation.movement.take(2).forEach { tip ->
+                        Text(
+                            text = "• $tip",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
         }

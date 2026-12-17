@@ -1,11 +1,15 @@
 package com.example.data.repository
 
 import com.example.data.local.CyclePreferencesRepository
+import com.example.data.local.DailySignalDao
+import com.example.data.local.DailySignalEntity
 import com.example.data.local.SymptomLogDao
 import com.example.data.local.SymptomLogEntity
 import com.example.domain.engine.CycleEngine
 import com.example.domain.engine.SymptomMatcher
+import com.example.domain.model.CervicalFluidType
 import com.example.domain.model.CycleConfiguration
+import com.example.domain.model.CycleGoal
 import com.example.domain.model.DailyInsight
 import com.example.domain.model.HormoneDataPoint
 import com.example.domain.model.SimpleDate
@@ -14,54 +18,129 @@ import kotlinx.coroutines.flow.Flow
 
 class CycleRepository(
     private val prefsRepo: CyclePreferencesRepository,
-    private val symptomLogDao: SymptomLogDao
+    private val symptomLogDao: SymptomLogDao,
+    private val dailySignalDao: DailySignalDao
 ) {
     val configurationFlow: Flow<CycleConfiguration> = prefsRepo.configurationFlow
     val symptomLogsFlow: Flow<List<SymptomLogEntity>> = symptomLogDao.observeAllLogs()
+    val dailySignalsFlow: Flow<List<DailySignalEntity>> = dailySignalDao.observeAllSignals()
 
     suspend fun saveConfiguration(
         lastPeriodStartDate: SimpleDate,
         averageCycleLength: Int,
-        averageLutealLength: Int
+        typicalPeriodDuration: Int,
+        averageLutealLength: Int,
+        primaryGoal: CycleGoal,
+        onHormonalBirthControl: Boolean,
+        markOnboardingComplete: Boolean = true
     ) {
         prefsRepo.updateConfiguration(
             lastPeriodStartDate = lastPeriodStartDate,
             averageCycleLength = averageCycleLength,
-            averageLutealLength = averageLutealLength
+            typicalPeriodDuration = typicalPeriodDuration,
+            averageLutealLength = averageLutealLength,
+            primaryGoal = primaryGoal,
+            onHormonalBirthControl = onHormonalBirthControl,
+            markOnboardingComplete = markOnboardingComplete
         )
+    }
+
+    suspend fun setHormonalBirthControl(enabled: Boolean) {
+        prefsRepo.setHormonalBirthControl(enabled)
+    }
+
+    suspend fun setOnboardingComplete(completed: Boolean) {
+        prefsRepo.setOnboardingComplete(completed)
     }
 
     fun calculateInsightForDate(
         config: CycleConfiguration,
-        targetDate: SimpleDate
+        targetDate: SimpleDate,
+        signals: List<DailySignalEntity> = emptyList()
     ): DailyInsight {
+        val cycleDay = CycleEngine.calculateCycleDay(
+            lastPeriodStartDate = config.lastPeriodStartDate,
+            averageCycleLength = config.averageCycleLength,
+            targetDate = targetDate
+        )
+        val (bbt, baseline, fluid) = extractSignalsForDay(cycleDay, signals)
         return CycleEngine.getDailyInsight(
             lastPeriodStartDate = config.lastPeriodStartDate,
             averageCycleLength = config.averageCycleLength,
             averageLutealLength = config.averageLutealLength,
-            targetDate = targetDate
+            targetDate = targetDate,
+            typicalPeriodDuration = config.typicalPeriodDuration,
+            primaryGoal = config.primaryGoal,
+            onHormonalBirthControl = config.onHormonalBirthControl,
+            loggedBbtCelsius = bbt,
+            bbtBaselineCelsius = baseline,
+            loggedCervicalFluid = fluid
         )
     }
 
     fun calculateInsightForCycleDay(
         config: CycleConfiguration,
-        cycleDay: Int
+        cycleDay: Int,
+        signals: List<DailySignalEntity> = emptyList()
     ): DailyInsight {
+        val (bbt, baseline, fluid) = extractSignalsForDay(cycleDay, signals)
         return CycleEngine.getInsightForCycleDay(
             cycleDay = cycleDay,
-            config = config
+            config = config,
+            loggedBbtCelsius = bbt,
+            bbtBaselineCelsius = baseline,
+            loggedCervicalFluid = fluid
         )
+    }
+
+    private fun extractSignalsForDay(
+        cycleDay: Int,
+        signals: List<DailySignalEntity>
+    ): Triple<Double?, Double, CervicalFluidType?> {
+        val daySignal = signals.firstOrNull { it.cycleDay == cycleDay }
+        val bbt = daySignal?.bbtCelsius
+        val fluid = daySignal?.cervicalFluidName?.let { name ->
+            CervicalFluidType.entries.firstOrNull { it.name == name }
+        }
+        val earlyTemps = signals.filter { it.cycleDay in 1..10 && it.bbtCelsius != null }
+            .mapNotNull { it.bbtCelsius }
+        val baseline = if (earlyTemps.isNotEmpty()) earlyTemps.average() else CycleEngine.DEFAULT_BBT_BASELINE_C
+        return Triple(bbt, baseline, fluid)
     }
 
     fun generateHormoneCurve(config: CycleConfiguration): List<HormoneDataPoint> {
         return CycleEngine.generateFullCycleCurve(
             averageCycleLength = config.averageCycleLength,
-            averageLutealLength = config.averageLutealLength
+            averageLutealLength = config.averageLutealLength,
+            typicalPeriodDuration = config.typicalPeriodDuration,
+            onHormonalBirthControl = config.onHormonalBirthControl
         )
     }
 
     fun matchSymptoms(query: String, insight: DailyInsight): List<SymptomMatchResult> {
         return SymptomMatcher.matchSymptom(query, insight)
+    }
+
+    suspend fun upsertDailySignal(
+        cycleDay: Int,
+        dateIso: String,
+        bbtCelsius: Double?,
+        cervicalFluid: CervicalFluidType?
+    ) {
+        val key = "day_$cycleDay"
+        if (bbtCelsius == null && cervicalFluid == null) {
+            dailySignalDao.deleteSignal(key)
+        } else {
+            dailySignalDao.upsertSignal(
+                DailySignalEntity(
+                    cycleDayKey = key,
+                    dateIso = dateIso,
+                    cycleDay = cycleDay,
+                    bbtCelsius = bbtCelsius,
+                    cervicalFluidName = cervicalFluid?.name
+                )
+            )
+        }
     }
 
     suspend fun logSymptom(

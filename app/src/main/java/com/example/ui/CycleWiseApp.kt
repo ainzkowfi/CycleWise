@@ -1,26 +1,37 @@
 package com.example.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Healing
-import androidx.compose.material.icons.filled.ShowChart
-import androidx.compose.material.icons.filled.Spa
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Healing
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ShowChart
 import androidx.compose.material.icons.outlined.Spa
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -29,17 +40,20 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,20 +62,34 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.R
+import com.example.domain.model.PhaseId
 import com.example.ui.screens.CareScreen
 import com.example.ui.screens.CycleSettingsBottomSheet
 import com.example.ui.screens.HormonesScreen
+import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.SymptomsScreen
 import com.example.ui.screens.TodayScreen
+import com.example.ui.theme.NewsreaderFontFamily
 import com.example.ui.theme.phaseColorsFor
 import com.example.ui.viewmodel.AppDestination
 import com.example.ui.viewmodel.CycleViewModel
 import kotlinx.coroutines.launch
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,19 +97,54 @@ fun CycleWiseApp(
     viewModel: CycleViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
     var currentDestination by rememberSaveable { mutableStateOf(AppDestination.TODAY) }
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
-    val hairline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
 
-    if (currentDestination != AppDestination.TODAY) {
-        BackHandler {
-            currentDestination = AppDestination.TODAY
-        }
+    val unknownSourcesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        viewModel.onInstallPermissionReturned()
     }
 
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.onInstallPermissionReturned()
+                viewModel.checkForUpdatesIfDue()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    if (uiState.isLoading) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {}
+        return
+    }
+
+    if (!uiState.configuration.hasCompletedOnboarding) {
+        OnboardingScreen(
+            initialConfig = uiState.configuration,
+            onComplete = viewModel::completeOnboarding,
+            onSkip = viewModel::skipOnboarding
+        )
+        return
+    }
+
+    BackHandler(enabled = currentDestination != AppDestination.TODAY) {
+        currentDestination = AppDestination.TODAY
+    }
+
+    val activePhase = uiState.dailyInsight?.phase?.id ?: PhaseId.FOLLICULAR
+    val phaseColors = phaseColorsFor(activePhase)
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useNavRail = maxWidth >= 600.dp
+        val useRail = maxWidth >= 600.dp
 
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -89,87 +152,43 @@ fun CycleWiseApp(
             containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             topBar = {
-                Column {
-                    CenterAlignedTopAppBar(
-                        navigationIcon = {
-                            AnimatedVisibility(
-                                visible = currentDestination != AppDestination.TODAY && uiState.dailyInsight != null,
-                                enter = fadeIn(),
-                                exit = fadeOut()
-                            ) {
-                                uiState.dailyInsight?.let { insight ->
-                                    val phaseColors = phaseColorsFor(insight.phase.id)
-                                    Surface(
-                                        onClick = { currentDestination = AppDestination.TODAY },
-                                        color = phaseColors.container,
-                                        shape = RoundedCornerShape(50.dp),
-                                        modifier = Modifier
-                                            .padding(start = 12.dp)
-                                            .testTag("topbar_day_pill")
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Text(
-                                                text = "D${insight.cycleDay} · ${insight.phase.id.shortLabel}",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = phaseColors.onContainer
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        },
-                        title = {
-                            Text(
-                                text = "CycleWise",
-                                style = MaterialTheme.typography.titleLarge
-                            )
-                        },
-                        actions = {
-                            IconButton(
-                                onClick = { viewModel.openSettings() },
-                                modifier = Modifier.testTag("top_settings_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Tune,
-                                    contentDescription = "Cycle rhythm settings"
-                                )
-                            }
-                        },
-                        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.background
+                CenterAlignedTopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontFamily = NewsreaderFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 23.sp,
+                                letterSpacing = (-0.02).em
+                            ),
+                            color = MaterialTheme.colorScheme.onBackground
                         )
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = { viewModel.openSettings() },
+                            modifier = Modifier.testTag("top_settings_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = "Cycle rhythm settings"
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background
                     )
-                }
+                )
             },
             bottomBar = {
-                if (!useNavRail) {
-                    Column {
-                        HorizontalDivider(thickness = 0.7.dp, color = hairline)
-                        NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 0.dp
-                        ) {
-                            AppDestination.entries.forEach { dest ->
-                                val selected = currentDestination == dest
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { currentDestination = dest },
-                                    icon = {
-                                        Icon(
-                                            imageVector = iconForDestination(dest, selected),
-                                            contentDescription = dest.label
-                                        )
-                                    },
-                                    label = { Text(dest.label) },
-                                    modifier = Modifier.testTag("nav_${dest.name.lowercase()}")
-                                )
-                            }
-                        }
-                    }
+                if (!useRail) {
+                    EvenlySpacedBottomBar(
+                        currentDestination = currentDestination,
+                        activeAccent = phaseColors.accent,
+                        activeContainer = phaseColors.container,
+                        onSelect = { currentDestination = it }
+                    )
                 }
             }
         ) { innerPadding ->
@@ -178,75 +197,101 @@ fun CycleWiseApp(
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                if (useNavRail) {
+                if (useRail) {
                     NavigationRail(
+                        modifier = Modifier.fillMaxHeight(),
                         containerColor = MaterialTheme.colorScheme.surface
                     ) {
+                        Spacer(modifier = Modifier.weight(0.15f))
                         AppDestination.entries.forEach { dest ->
-                            val selected = currentDestination == dest
+                            val selected = dest == currentDestination
                             NavigationRailItem(
                                 selected = selected,
                                 onClick = { currentDestination = dest },
                                 icon = {
                                     Icon(
-                                        imageVector = iconForDestination(dest, selected),
+                                        imageVector = iconForDestination(dest),
                                         contentDescription = dest.label
                                     )
                                 },
                                 label = { Text(dest.label) },
-                                modifier = Modifier.testTag("rail_${dest.name.lowercase()}")
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = phaseColors.accent,
+                                    selectedTextColor = phaseColors.accent,
+                                    indicatorColor = phaseColors.container
+                                ),
+                                modifier = Modifier.testTag("nav_${dest.name.lowercase()}")
                             )
                         }
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
 
-                when (currentDestination) {
-                    AppDestination.TODAY -> TodayScreen(
-                        uiState = uiState,
-                        onSelectDay = viewModel::selectCycleDay,
-                        onStepDay = viewModel::stepCycleDay,
-                        onResetToToday = viewModel::resetToToday,
-                        onNavigateToHormones = { currentDestination = AppDestination.HORMONES },
-                        onNavigateToSymptoms = { query ->
-                            if (!query.isNullOrBlank()) viewModel.updateSymptomQuery(query)
-                            currentDestination = AppDestination.SYMPTOMS
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    AnimatedContent(
+                        targetState = currentDestination,
+                        transitionSpec = {
+                            fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(160))
                         },
-                        onOpenSettings = viewModel::openSettings,
-                        modifier = Modifier.weight(1f)
-                    )
+                        label = "destination_transition"
+                    ) { destination ->
+                        when (destination) {
+                            AppDestination.TODAY -> TodayScreen(
+                                uiState = uiState,
+                                onSelectDay = viewModel::selectCycleDay,
+                                onStepDay = viewModel::stepCycleDay,
+                                onResetToToday = viewModel::resetToToday,
+                                onNavigateToHormones = { currentDestination = AppDestination.HORMONES },
+                                onNavigateToSymptoms = { query ->
+                                    if (!query.isNullOrBlank()) {
+                                        viewModel.updateSymptomQuery(query)
+                                    }
+                                    currentDestination = AppDestination.SYMPTOMS
+                                },
+                                onOpenSettings = viewModel::openSettings,
+                                onLogBbt = viewModel::logDailyBbt,
+                                onLogCervicalFluid = viewModel::logCervicalFluid,
+                                onToggleHormonalBc = viewModel::toggleHormonalBirthControl,
+                                onUpdateNow = {
+                                    viewModel.startUpdateDownload { settingsIntent ->
+                                        unknownSourcesLauncher.launch(settingsIntent)
+                                    }
+                                },
+                                onDismissUpdate = viewModel::dismissUpdateFromHome
+                            )
 
-                    AppDestination.HORMONES -> HormonesScreen(
-                        uiState = uiState,
-                        onSelectDay = viewModel::selectCycleDay,
-                        onToggleHormone = viewModel::toggleHormoneVisibility,
-                        modifier = Modifier.weight(1f)
-                    )
+                            AppDestination.SYMPTOMS -> SymptomsScreen(
+                                uiState = uiState,
+                                onQueryChange = viewModel::updateSymptomQuery,
+                                onLogSymptom = { match ->
+                                    viewModel.logSymptom(match)
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            message = "Logged \"${match.symptom.symptom}\" for Day ${uiState.selectedCycleDay}"
+                                        )
+                                    }
+                                }
+                            )
 
-                    AppDestination.SYMPTOMS -> SymptomsScreen(
-                        uiState = uiState,
-                        onQueryChange = viewModel::updateSymptomQuery,
-                        onLogSymptom = { match ->
-                            viewModel.logSymptom(match)
-                            coroutineScope.launch {
-                                snackbarHostState.showSnackbar("Logged \"${match.symptom.symptom}\" for Day ${uiState.selectedCycleDay}")
-                            }
-                        },
-                        onDeleteLog = viewModel::deleteSymptomLog,
-                        onAskDeepQuestion = viewModel::askDeepQuestion,
-                        onDismissDeepAnswer = viewModel::dismissDeepAnswer,
-                        modifier = Modifier.weight(1f)
-                    )
+                            AppDestination.CARE -> CareScreen(
+                                uiState = uiState,
+                                onOpenSettings = viewModel::openSettings,
+                                onCheckForUpdates = { viewModel.checkForUpdates(isManual = true) },
+                                onUpdateNow = {
+                                    viewModel.startUpdateDownload { settingsIntent ->
+                                        unknownSourcesLauncher.launch(settingsIntent)
+                                    }
+                                }
+                            )
 
-                    AppDestination.CARE -> CareScreen(
-                        uiState = uiState,
-                        onOpenSettings = viewModel::openSettings,
-                        onPartnerTipCopied = {
-                            coroutineScope.launch {
-                                snackbarHostState.showSnackbar("Partner care tip copied")
-                            }
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
+                            AppDestination.HORMONES -> HormonesScreen(
+                                uiState = uiState,
+                                onSelectDay = viewModel::selectCycleDay,
+                                onToggleHormone = viewModel::toggleHormoneVisibility,
+                                onDeleteLog = viewModel::deleteSymptomLog
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -254,18 +299,101 @@ fun CycleWiseApp(
         if (uiState.showSettingsSheet) {
             CycleSettingsBottomSheet(
                 currentConfig = uiState.configuration,
+                appVersionName = uiState.appVersionName,
+                updateState = uiState.updateState,
                 onSave = viewModel::saveCycleConfiguration,
+                onReopenOnboarding = viewModel::reopenOnboarding,
+                onCheckForUpdates = { viewModel.checkForUpdates(isManual = true) },
+                onUpdateNow = {
+                    viewModel.startUpdateDownload { settingsIntent ->
+                        unknownSourcesLauncher.launch(settingsIntent)
+                    }
+                },
                 onDismiss = viewModel::closeSettings
             )
         }
     }
 }
 
-private fun iconForDestination(dest: AppDestination, selected: Boolean): ImageVector {
+@Composable
+private fun EvenlySpacedBottomBar(
+    currentDestination: AppDestination,
+    activeAccent: Color,
+    activeContainer: Color,
+    onSelect: (AppDestination) -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("bottom_nav_bar"),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(
+                thickness = 0.7.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(NavigationBarDefaults.windowInsets)
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AppDestination.entries.forEach { dest ->
+                    val selected = dest == currentDestination
+                    val interaction = remember { MutableInteractionSource() }
+                    Column(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .widthIn(min = 68.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable(
+                                interactionSource = interaction,
+                                indication = ripple(bounded = true),
+                                role = Role.Tab,
+                                onClick = { onSelect(dest) }
+                            )
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                            .testTag("nav_${dest.name.lowercase()}"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 60.dp, height = 32.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (selected) activeContainer else Color.Transparent),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = iconForDestination(dest),
+                                contentDescription = dest.label,
+                                tint = if (selected) activeAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Text(
+                            text = dest.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) activeAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun iconForDestination(dest: AppDestination): ImageVector {
     return when (dest) {
-        AppDestination.TODAY -> if (selected) Icons.Filled.Spa else Icons.Outlined.Spa
-        AppDestination.HORMONES -> if (selected) Icons.Filled.ShowChart else Icons.Outlined.ShowChart
-        AppDestination.SYMPTOMS -> if (selected) Icons.Filled.Healing else Icons.Outlined.Healing
-        AppDestination.CARE -> if (selected) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder
+        AppDestination.TODAY -> Icons.Outlined.Spa
+        AppDestination.SYMPTOMS -> Icons.Outlined.Healing
+        AppDestination.CARE -> Icons.Outlined.FavoriteBorder
+        AppDestination.HORMONES -> Icons.Outlined.ShowChart
     }
 }

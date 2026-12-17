@@ -67,7 +67,9 @@ fun HormoneCurveCanvas(
     predictedOvulationDay: Int,
     visibleHormones: VisibleHormones,
     onSelectCycleDay: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    typicalPeriodDuration: Int = 5,
+    onHormonalBirthControl: Boolean = false
 ) {
     if (curve.isEmpty()) return
 
@@ -226,7 +228,8 @@ fun HormoneCurveCanvas(
                 // 1. Subtle Phase Background Tints
                 val boundaries = CycleEngine.computeBoundaries(
                     averageCycleLength = cycleLength,
-                    averageLutealLength = (cycleLength - predictedOvulationDay).coerceIn(10, 17)
+                    averageLutealLength = (cycleLength - predictedOvulationDay).coerceIn(10, 17),
+                    typicalPeriodDuration = typicalPeriodDuration
                 )
                 val bandSpecs = listOf(
                     boundaries.menstrualRange to menstrualColors.container.copy(alpha = 0.36f),
@@ -256,15 +259,17 @@ fun HormoneCurveCanvas(
                     )
                 }
 
-                // 3. Predicted Ovulation Guide Line
-                val ovX = xForDay(predictedOvulationDay)
-                drawLine(
-                    color = ovulatoryColors.accent.copy(alpha = 0.65f),
-                    start = Offset(ovX, topPad),
-                    end = Offset(ovX, topPad + plotHeight),
-                    strokeWidth = 1.2.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(7f, 6f))
-                )
+                // 3. Predicted Ovulation Guide Line (hidden when hormonal BC suppresses ovulation)
+                if (!onHormonalBirthControl) {
+                    val ovX = xForDay(predictedOvulationDay)
+                    drawLine(
+                        color = ovulatoryColors.accent.copy(alpha = 0.65f),
+                        start = Offset(ovX, topPad),
+                        end = Offset(ovX, topPad + plotHeight),
+                        strokeWidth = 1.2.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(7f, 6f))
+                    )
+                }
 
                 // 4. Smooth Bezier Curves with Animated Alpha
                 if (fshAlpha > 0.01f) {
@@ -344,9 +349,13 @@ fun HormoneCurveCanvas(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = "Ovulation ~Day $predictedOvulationDay",
+                text = if (onHormonalBirthControl) {
+                    "Hormonal BC · Steady Curves"
+                } else {
+                    "Ovulation ~Day $predictedOvulationDay"
+                },
                 style = MaterialTheme.typography.labelSmall,
-                color = ovulatoryColors.accent,
+                color = if (onHormonalBirthControl) MaterialTheme.colorScheme.secondary else ovulatoryColors.accent,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
@@ -478,15 +487,15 @@ fun PhaseProportionBar(
                     )
             )
         }
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            PhaseTinyLegend("M ${boundaries.menstrualRange.first}-${boundaries.menstrualRange.last}", menstrualColors.accent, selectedCycleDay in boundaries.menstrualRange)
-            PhaseTinyLegend("F ${boundaries.follicularRange.first}-${boundaries.follicularRange.last}", follicularColors.accent, selectedCycleDay in boundaries.follicularRange)
-            PhaseTinyLegend("O ${boundaries.ovulatoryRange.first}-${boundaries.ovulatoryRange.last}", ovulatoryColors.accent, selectedCycleDay in boundaries.ovulatoryRange)
-            PhaseTinyLegend("L ${boundaries.lutealRange.first}-${boundaries.lutealRange.last}", lutealColors.accent, selectedCycleDay in boundaries.lutealRange)
+            PhaseTinyLegend("Period", menstrualColors.accent, selectedCycleDay in boundaries.menstrualRange)
+            PhaseTinyLegend("Follicular", follicularColors.accent, selectedCycleDay in boundaries.follicularRange)
+            PhaseTinyLegend("Ovulation", ovulatoryColors.accent, selectedCycleDay in boundaries.ovulatoryRange)
+            PhaseTinyLegend("Luteal", lutealColors.accent, selectedCycleDay in boundaries.lutealRange)
         }
     }
 }
@@ -499,18 +508,19 @@ private fun PhaseTinyLegend(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        modifier = Modifier.testTag("phase_legend_${label.lowercase()}")
     ) {
         Box(
             modifier = Modifier
                 .size(if (isActive) 8.dp else 6.dp)
                 .clip(CircleShape)
-                .background(if (isActive) color else color.copy(alpha = 0.45f))
+                .background(if (isActive) color else color.copy(alpha = 0.25f))
         )
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = if (isActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (isActive) color else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
             fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal
         )
     }

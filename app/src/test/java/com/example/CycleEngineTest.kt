@@ -164,4 +164,172 @@ class CycleEngineTest {
         assertEquals("cravings_hunger", cravingsDay25.symptom.id)
         assertTrue(cravingsDay25.tailoredExplanation.contains("100–300", ignoreCase = true))
     }
+
+    @Test
+    fun `custom period duration scales menstrual and follicular phases dynamically`() {
+        val shortPeriod = CycleEngine.computeBoundaries(
+            averageCycleLength = 28,
+            averageLutealLength = 14,
+            typicalPeriodDuration = 3
+        )
+        assertEquals(1..3, shortPeriod.menstrualRange)
+        assertEquals(4..12, shortPeriod.follicularRange)
+
+        val longerPeriod = CycleEngine.computeBoundaries(
+            averageCycleLength = 28,
+            averageLutealLength = 14,
+            typicalPeriodDuration = 7
+        )
+        assertEquals(1..7, longerPeriod.menstrualRange)
+        assertEquals(8..12, longerPeriod.follicularRange)
+    }
+
+    @Test
+    fun `bbt thermal shift and egg white fluid enrich daily insight signals`() {
+        assertTrue(CycleEngine.isThermalShiftConfirmed(bbtCelsius = 36.6, baselineCelsius = 36.3))
+        assertFalse(CycleEngine.isThermalShiftConfirmed(bbtCelsius = 36.5, baselineCelsius = 36.3))
+
+        val day10EggWhite = CycleEngine.getDailyInsight(
+            lastPeriodStartDate = cycleStart,
+            averageCycleLength = 29,
+            averageLutealLength = 14,
+            targetDate = cycleStart.plusDays(9),
+            loggedCervicalFluid = com.example.domain.model.CervicalFluidType.EGG_WHITE
+        )
+        assertTrue(day10EggWhite.isFertileWindow)
+
+        val day18HighBbt = CycleEngine.getDailyInsight(
+            lastPeriodStartDate = cycleStart,
+            averageCycleLength = 29,
+            averageLutealLength = 14,
+            targetDate = cycleStart.plusDays(17),
+            loggedBbtCelsius = 36.7,
+            bbtBaselineCelsius = 36.3
+        )
+        assertTrue(day18HighBbt.bbtConfirmedOvulation)
+    }
+
+    @Test
+    fun `hormonal birth control mode flattens hormone curves and suppresses fertile window`() {
+        val curve = CycleEngine.generateFullCycleCurve(
+            averageCycleLength = 28,
+            averageLutealLength = 14,
+            typicalPeriodDuration = 5,
+            onHormonalBirthControl = true
+        )
+        assertEquals(28, curve.size)
+        curve.forEach { pt ->
+            assertEquals(0.10f, pt.normalized.estrogen, 0.001f)
+            assertEquals(0.05f, pt.normalized.progesterone, 0.001f)
+            assertEquals(0.09f, pt.normalized.lh, 0.001f)
+        }
+
+        val day14Bc = CycleEngine.getDailyInsight(
+            lastPeriodStartDate = cycleStart,
+            averageCycleLength = 28,
+            averageLutealLength = 14,
+            targetDate = cycleStart.plusDays(13),
+            onHormonalBirthControl = true,
+            loggedBbtCelsius = 36.8,
+            loggedCervicalFluid = com.example.domain.model.CervicalFluidType.EGG_WHITE
+        )
+        assertFalse(day14Bc.isFertileWindow)
+        assertFalse(day14Bc.bbtConfirmedOvulation)
+        assertTrue(day14Bc.headline.contains("Hormonal", ignoreCase = true) || day14Bc.warmSummary.contains("ovulation", ignoreCase = true))
+    }
+
+    @Test
+    fun `primary goals personalize goal focus notes cleanly`() {
+        val notes = com.example.domain.model.CycleGoal.entries.map { goal ->
+            CycleEngine.getDailyInsight(
+                lastPeriodStartDate = cycleStart,
+                averageCycleLength = 28,
+                averageLutealLength = 14,
+                targetDate = cycleStart.plusDays(9),
+                primaryGoal = goal
+            ).goalFocusNote
+        }
+        assertEquals(4, notes.distinct().size)
+        assertTrue(notes.all { it.isNotBlank() })
+    }
+
+    @Test
+    fun `vomiting and unrelated symptoms return no cycle match and provide non-menstrual notice`() {
+        val day2 = CycleEngine.getDailyInsight(cycleStart, 29, 14, cycleStart.plusDays(1))
+
+        listOf("vomiting", "throwing up", "puking", "chest pain", "fever").forEach { query ->
+            val matches = SymptomMatcher.matchSymptom(query, day2)
+            assertTrue("Expected no menstrual match for '$query'", matches.isEmpty())
+
+            val notice = SymptomMatcher.nonMenstrualNoticeFor(query)
+            assertTrue(notice.headline.contains("not part of menstruation", ignoreCase = true))
+        }
+
+        val sprainMatches = SymptomMatcher.matchSymptom("ankle sprain", day2)
+        assertTrue(sprainMatches.isEmpty())
+        val sprainNotice = SymptomMatcher.nonMenstrualNoticeFor("ankle sprain")
+        assertTrue(sprainNotice.headline.contains("not part of menstruation", ignoreCase = true))
+        assertTrue(sprainNotice.explanation.contains("not part of normal menstruation", ignoreCase = true))
+    }
+
+    @Test
+    fun `30 day symptom history stats filters window, counts active days, and ranks top symptoms`() {
+        val today = SimpleDate(2026, 12, 17)
+        val logs = listOf(
+            com.example.data.local.SymptomLogEntity(
+                id = 1,
+                dateIso = today.toIsoString(),
+                cycleDay = 14,
+                phaseId = PhaseId.OVULATORY.name,
+                subPhaseLabel = "Ovulatory",
+                symptomQuery = "twinge",
+                matchedSymptomTitle = "Mild one-sided lower pelvic twinge",
+                tailoredExplanation = "Ovulation",
+                createdAtMillis = 100L
+            ),
+            com.example.data.local.SymptomLogEntity(
+                id = 2,
+                dateIso = today.plusDays(-5).toIsoString(),
+                cycleDay = 9,
+                phaseId = PhaseId.FOLLICULAR.name,
+                subPhaseLabel = "Follicular",
+                symptomQuery = "focus",
+                matchedSymptomTitle = "Higher energy, optimism & mental sharpness",
+                tailoredExplanation = "Follicular",
+                createdAtMillis = 90L
+            ),
+            com.example.data.local.SymptomLogEntity(
+                id = 3,
+                dateIso = today.plusDays(-5).toIsoString(),
+                cycleDay = 9,
+                phaseId = PhaseId.OVULATORY.name,
+                subPhaseLabel = "Ovulatory",
+                symptomQuery = "twinge",
+                matchedSymptomTitle = "Mild one-sided lower pelvic twinge",
+                tailoredExplanation = "Ovulation",
+                createdAtMillis = 80L
+            ),
+            // 31 days ago -> outside 30-day window
+            com.example.data.local.SymptomLogEntity(
+                id = 4,
+                dateIso = today.plusDays(-30).toIsoString(),
+                cycleDay = 12,
+                phaseId = PhaseId.MENSTRUAL.name,
+                subPhaseLabel = "Menstrual",
+                symptomQuery = "cramps",
+                matchedSymptomTitle = "Uterine cramps & lower back ache",
+                tailoredExplanation = "Menstrual",
+                createdAtMillis = 70L
+            )
+        )
+
+        val summary = com.example.domain.engine.SymptomHistoryStats.computeLast30Days(logs, today)
+        assertEquals(30, summary.dailyBuckets.size)
+        assertEquals(3, summary.totalLoggedCount)
+        assertEquals(2, summary.activeDaysCount)
+        assertEquals(2, summary.maxDailyCount)
+        assertEquals("Mild one-sided lower pelvic twinge", summary.topSymptoms.first().symptomTitle)
+        assertEquals(2, summary.topSymptoms.first().count)
+    }
 }
+

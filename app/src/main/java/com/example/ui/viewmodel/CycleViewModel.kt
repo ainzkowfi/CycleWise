@@ -1,17 +1,23 @@
 package com.example.ui.viewmodel
 
 import android.app.Application
+import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.data.ai.DeepPhysiologyAnswer
-import com.example.data.ai.PhysiologyAiRepository
-import com.example.data.ai.PlaceholderPhysiologyAiRepository
+import com.example.BuildConfig
 import com.example.data.local.CycleDatabase
 import com.example.data.local.CyclePreferencesRepository
+import com.example.data.local.DailySignalEntity
 import com.example.data.local.SymptomLogEntity
 import com.example.data.repository.CycleRepository
-import com.example.domain.engine.CycleEngine
+import com.example.data.update.ApkUpdateManager
+import com.example.data.update.AppReleaseInfo
+import com.example.data.update.BackgroundUpdateScheduler
+import com.example.data.update.GitHubUpdateChecker
+import com.example.data.update.UpdatePreferences
+import com.example.domain.model.CervicalFluidType
 import com.example.domain.model.CycleConfiguration
+import com.example.domain.model.CycleGoal
 import com.example.domain.model.DailyInsight
 import com.example.domain.model.HormoneDataPoint
 import com.example.domain.model.SimpleDate
@@ -22,12 +28,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.io.File
 
 enum class AppDestination(val label: String) {
     TODAY("Today"),
-    HORMONES("Hormones"),
     SYMPTOMS("Symptoms"),
-    CARE("Care")
+    CARE("Care"),
+    HORMONES("Chart")
 }
 
 data class VisibleHormones(
@@ -37,12 +44,25 @@ data class VisibleHormones(
     val fsh: Boolean = true
 )
 
+sealed interface UpdateState {
+    data object Idle : UpdateState
+    data object Checking : UpdateState
+    data object UpToDate : UpdateState
+    data class Available(val release: AppReleaseInfo, val dismissedFromHome: Boolean = false) : UpdateState
+    data class Downloading(val release: AppReleaseInfo, val progressPercent: Int) : UpdateState
+    data class NeedsInstallPermission(val release: AppReleaseInfo, val apkFile: File) : UpdateState
+}
+
 data class CycleUiState(
     val isLoading: Boolean = true,
     val configuration: CycleConfiguration = CycleConfiguration(
         lastPeriodStartDate = SimpleDate.today().plusDays(-13),
-        averageCycleLength = 29,
-        averageLutealLength = 14
+        averageCycleLength = 28,
+        typicalPeriodDuration = 5,
+        averageLutealLength = 14,
+        primaryGoal = CycleGoal.UNDERSTANDING_BODY,
+        onHormonalBirthControl = false,
+        hasCompletedOnboarding = false
     ),
     val todayCycleDay: Int = 14,
     val selectedCycleDay: Int = 14,
@@ -53,51 +73,70 @@ data class CycleUiState(
     val symptomQuery: String = "",
     val symptomMatches: List<SymptomMatchResult> = emptyList(),
     val symptomLogs: List<SymptomLogEntity> = emptyList(),
-    val deepAnswer: DeepPhysiologyAnswer? = null,
-    val isAskingDeepQuestion: Boolean = false,
-    val showSettingsSheet: Boolean = false
+    val dailySignals: List<DailySignalEntity> = emptyList(),
+    val showSettingsSheet: Boolean = false,
+    val appVersionName: String = BuildConfig.VERSION_NAME,
+    val updateState: UpdateState = UpdateState.Idle
 )
 
 class CycleViewModel(application: Application) : AndroidViewModel(application) {
 
+    private val db = CycleDatabase.getInstance(application)
+
     private val repository: CycleRepository = CycleRepository(
         prefsRepo = CyclePreferencesRepository(application),
-        symptomLogDao = CycleDatabase.getInstance(application).symptomLogDao()
+        symptomLogDao = db.symptomLogDao(),
+        dailySignalDao = db.dailySignalDao()
     )
 
-    private val aiRepository: PhysiologyAiRepository = PlaceholderPhysiologyAiRepository()
+    private val apkUpdateManager = ApkUpdateManager(application)
+    private val updatePrefs = UpdatePreferences(application)
 
     private val selectedDayOverride = MutableStateFlow<Int?>(null)
     private val symptomQueryFlow = MutableStateFlow("")
     private val visibleHormonesFlow = MutableStateFlow(VisibleHormones())
-    private val deepAnswerFlow = MutableStateFlow<DeepPhysiologyAnswer?>(null)
-    private val isAskingDeepFlow = MutableStateFlow(false)
     private val showSettingsFlow = MutableStateFlow(false)
+    private val updateStateFlow = MutableStateFlow<UpdateState>(UpdateState.Idle)
+
+    init {
+        updatePrefs.getCachedAvailableUpdate(BuildConfig.VERSION_NAME)?.let { cached ->
+            updateStateFlow.value = UpdateState.Available(cached, dismissedFromHome = false)
+        }
+        BackgroundUpdateScheduler.schedulePeriodicChecks(application)
+        checkForUpdatesIfDue()
+    }
 
     private val interactionStateFlow = combine(
         selectedDayOverride,
         symptomQueryFlow,
-        visibleHormonesFlow,
-        deepAnswerFlow,
-        isAskingDeepFlow
-    ) { dayOverride, query, visible, answer, asking ->
-        InteractionSnapshot(dayOverride, query, visible, answer, asking)
+        visibleHormonesFlow
+    ) { dayOverride, query, visible ->
+        InteractionSnapshot(dayOverride, query, visible)
+    }
+
+    private val metaStateFlow = combine(
+        showSettingsFlow,
+        updateStateFlow
+    ) { showSettings, updateState ->
+        showSettings to updateState
     }
 
     val uiState: StateFlow<CycleUiState> = combine(
         repository.configurationFlow,
         repository.symptomLogsFlow,
+        repository.dailySignalsFlow,
         interactionStateFlow,
-        showSettingsFlow
-    ) { config, logs, interaction, showSettings ->
+        metaStateFlow
+    ) { config, logs, signals, interaction, meta ->
+        val (showSettings, updateState) = meta
         val today = SimpleDate.today()
-        val todayInsight = repository.calculateInsightForDate(config, today)
+        val todayInsight = repository.calculateInsightForDate(config, today, signals)
         val activeDay = (interaction.dayOverride ?: todayInsight.cycleDay)
             .coerceIn(1, config.averageCycleLength)
         val activeInsight = if (activeDay == todayInsight.cycleDay && interaction.dayOverride == null) {
             todayInsight
         } else {
-            repository.calculateInsightForCycleDay(config, activeDay)
+            repository.calculateInsightForCycleDay(config, activeDay, signals)
         }
         val curve = repository.generateHormoneCurve(config)
         val matches = repository.matchSymptoms(interaction.query, activeInsight)
@@ -114,9 +153,10 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
             symptomQuery = interaction.query,
             symptomMatches = matches,
             symptomLogs = logs,
-            deepAnswer = interaction.answer,
-            isAskingDeepQuestion = interaction.asking,
-            showSettingsSheet = showSettings
+            dailySignals = signals,
+            showSettingsSheet = showSettings,
+            appVersionName = BuildConfig.VERSION_NAME,
+            updateState = updateState
         )
     }.stateIn(
         scope = viewModelScope,
@@ -159,6 +199,36 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    fun logDailyBbt(bbtCelsius: Double?) {
+        val insight = uiState.value.dailyInsight ?: return
+        viewModelScope.launch {
+            repository.upsertDailySignal(
+                cycleDay = insight.cycleDay,
+                dateIso = insight.targetDate.toIsoString(),
+                bbtCelsius = bbtCelsius,
+                cervicalFluid = insight.loggedCervicalFluid
+            )
+        }
+    }
+
+    fun logCervicalFluid(fluid: CervicalFluidType?) {
+        val insight = uiState.value.dailyInsight ?: return
+        viewModelScope.launch {
+            repository.upsertDailySignal(
+                cycleDay = insight.cycleDay,
+                dateIso = insight.targetDate.toIsoString(),
+                bbtCelsius = insight.loggedBbtCelsius,
+                cervicalFluid = fluid
+            )
+        }
+    }
+
+    fun toggleHormonalBirthControl(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setHormonalBirthControl(enabled)
+        }
+    }
+
     fun logSymptom(match: SymptomMatchResult) {
         val insight = uiState.value.dailyInsight ?: return
         val query = uiState.value.symptomQuery
@@ -173,21 +243,151 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun markPeriodStartedToday() {
+        viewModelScope.launch {
+            val current = uiState.value.configuration
+            repository.saveConfiguration(
+                lastPeriodStartDate = SimpleDate.today(),
+                averageCycleLength = current.averageCycleLength,
+                typicalPeriodDuration = current.typicalPeriodDuration,
+                averageLutealLength = current.averageLutealLength,
+                primaryGoal = current.primaryGoal,
+                onHormonalBirthControl = current.onHormonalBirthControl,
+                markOnboardingComplete = true
+            )
+            selectedDayOverride.value = null
+        }
+    }
+
+    fun checkForUpdatesIfDue() {
+        if (updatePrefs.isCheckDue()) {
+            checkForUpdates(isManual = false)
+        } else if (updateStateFlow.value is UpdateState.Idle) {
+            updatePrefs.getCachedAvailableUpdate(BuildConfig.VERSION_NAME)?.let { cached ->
+                updateStateFlow.value = UpdateState.Available(cached, dismissedFromHome = false)
+            }
+        }
+    }
+
+    fun checkForUpdates(isManual: Boolean = true) {
+        val currentState = updateStateFlow.value
+        if (currentState is UpdateState.Downloading || currentState is UpdateState.Checking) return
+        viewModelScope.launch {
+            if (isManual) {
+                updateStateFlow.value = UpdateState.Checking
+            }
+            val latest = GitHubUpdateChecker.checkForUpdate(BuildConfig.VERSION_NAME)
+            updatePrefs.saveCheckResult(latest)
+            if (latest != null) {
+                updateStateFlow.value = UpdateState.Available(latest, dismissedFromHome = false)
+            } else {
+                updateStateFlow.value = if (isManual) UpdateState.UpToDate else UpdateState.Idle
+            }
+        }
+    }
+
+    fun dismissUpdateFromHome() {
+        val current = updateStateFlow.value
+        if (current is UpdateState.Available) {
+            updateStateFlow.value = current.copy(dismissedFromHome = true)
+        }
+    }
+
+    fun startUpdateDownload(onRequestInstallPermission: (Intent) -> Unit) {
+        val release = when (val current = updateStateFlow.value) {
+            is UpdateState.Available -> current.release
+            is UpdateState.NeedsInstallPermission -> {
+                if (apkUpdateManager.canRequestPackageInstalls()) {
+                    apkUpdateManager.launchInstaller(current.apkFile)
+                    updateStateFlow.value = UpdateState.Available(current.release, dismissedFromHome = true)
+                } else {
+                    onRequestInstallPermission(apkUpdateManager.buildUnknownSourcesSettingsIntent())
+                }
+                return
+            }
+            else -> return
+        }
+
+        viewModelScope.launch {
+            updateStateFlow.value = UpdateState.Downloading(release, progressPercent = 0)
+            val apkFile = apkUpdateManager.downloadApk(release.apkDownloadUrl) { percent ->
+                updateStateFlow.value = UpdateState.Downloading(release, progressPercent = percent)
+            }
+            if (apkFile == null) {
+                updateStateFlow.value = UpdateState.Available(release, dismissedFromHome = false)
+                return@launch
+            }
+
+            if (apkUpdateManager.canRequestPackageInstalls()) {
+                apkUpdateManager.launchInstaller(apkFile)
+                updateStateFlow.value = UpdateState.Available(release, dismissedFromHome = true)
+            } else {
+                updateStateFlow.value = UpdateState.NeedsInstallPermission(release, apkFile)
+                onRequestInstallPermission(apkUpdateManager.buildUnknownSourcesSettingsIntent())
+            }
+        }
+    }
+
+    fun onInstallPermissionReturned() {
+        val current = updateStateFlow.value
+        if (current is UpdateState.NeedsInstallPermission && apkUpdateManager.canRequestPackageInstalls()) {
+            apkUpdateManager.launchInstaller(current.apkFile)
+            updateStateFlow.value = UpdateState.Available(current.release, dismissedFromHome = true)
+        }
+    }
+
+    fun completeOnboarding(
+        lastPeriodStartDate: SimpleDate,
+        averageCycleLength: Int,
+        typicalPeriodDuration: Int,
+        primaryGoal: CycleGoal
+    ) {
+        viewModelScope.launch {
+            val current = uiState.value.configuration
+            repository.saveConfiguration(
+                lastPeriodStartDate = lastPeriodStartDate,
+                averageCycleLength = averageCycleLength,
+                typicalPeriodDuration = typicalPeriodDuration,
+                averageLutealLength = current.averageLutealLength,
+                primaryGoal = primaryGoal,
+                onHormonalBirthControl = current.onHormonalBirthControl,
+                markOnboardingComplete = true
+            )
+            selectedDayOverride.value = null
+        }
+    }
+
+    fun skipOnboarding() {
+        viewModelScope.launch {
+            repository.setOnboardingComplete(true)
+        }
+    }
+
+    fun reopenOnboarding() {
+        viewModelScope.launch {
+            showSettingsFlow.value = false
+            repository.setOnboardingComplete(false)
+        }
+    }
+
     fun saveCycleConfiguration(
         lastPeriodStartDate: SimpleDate,
         averageCycleLength: Int,
-        averageLutealLength: Int
+        typicalPeriodDuration: Int,
+        averageLutealLength: Int,
+        primaryGoal: CycleGoal,
+        onHormonalBirthControl: Boolean
     ) {
         viewModelScope.launch {
-            val safeCycleLen = averageCycleLength.coerceIn(
-                CycleEngine.MIN_CYCLE_LENGTH,
-                CycleEngine.MAX_CYCLE_LENGTH
+            repository.saveConfiguration(
+                lastPeriodStartDate = lastPeriodStartDate,
+                averageCycleLength = averageCycleLength,
+                typicalPeriodDuration = typicalPeriodDuration,
+                averageLutealLength = averageLutealLength,
+                primaryGoal = primaryGoal,
+                onHormonalBirthControl = onHormonalBirthControl,
+                markOnboardingComplete = true
             )
-            val safeLuteal = averageLutealLength.coerceIn(
-                CycleEngine.MIN_LUTEAL_LENGTH,
-                CycleEngine.MAX_LUTEAL_LENGTH
-            )
-            repository.saveConfiguration(lastPeriodStartDate, safeCycleLen, safeLuteal)
             selectedDayOverride.value = null
             showSettingsFlow.value = false
         }
@@ -201,25 +401,9 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
         showSettingsFlow.value = false
     }
 
-    fun askDeepQuestion(question: String) {
-        val insight = uiState.value.dailyInsight ?: return
-        if (question.isBlank()) return
-        viewModelScope.launch {
-            isAskingDeepFlow.value = true
-            deepAnswerFlow.value = aiRepository.askDeepPhysiologyQuestion(question.trim(), insight)
-            isAskingDeepFlow.value = false
-        }
-    }
-
-    fun dismissDeepAnswer() {
-        deepAnswerFlow.value = null
-    }
-
     private data class InteractionSnapshot(
         val dayOverride: Int?,
         val query: String,
-        val visible: VisibleHormones,
-        val answer: DeepPhysiologyAnswer?,
-        val asking: Boolean
+        val visible: VisibleHormones
     )
 }

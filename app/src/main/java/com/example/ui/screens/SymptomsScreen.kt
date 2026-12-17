@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,11 +33,11 @@ import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lightbulb
-import androidx.compose.material.icons.outlined.Psychology
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -47,11 +48,14 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,7 +64,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.data.local.SymptomLogEntity
 import com.example.domain.engine.SymptomMatcher
 import com.example.domain.model.SymptomMatchResult
 import com.example.ui.components.CycleMotion
@@ -75,20 +78,39 @@ fun SymptomsScreen(
     uiState: CycleUiState,
     onQueryChange: (String) -> Unit,
     onLogSymptom: (SymptomMatchResult) -> Unit,
-    onDeleteLog: (Long) -> Unit,
-    onAskDeepQuestion: (String) -> Unit,
-    onDismissDeepAnswer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val insight = uiState.dailyInsight ?: return
     val phaseColors = phaseColorsFor(insight.phase.id)
     val hairline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
-    var deepQuestionInput by remember { mutableStateOf("") }
+
+    val activeMatches = remember(uiState.symptomMatches) {
+        uiState.symptomMatches.filter { it.matchedInCurrentPhase }
+    }
+    val otherMatches = remember(uiState.symptomMatches) {
+        uiState.symptomMatches.filterNot { it.matchedInCurrentPhase }
+    }
+
+    var activeExpanded by rememberSaveable { mutableStateOf(true) }
+    var otherExpanded by rememberSaveable { mutableStateOf(false) }
+
+    // Keep only Active Symptoms revealed by default; auto-reveal matching sections while searching
+    LaunchedEffect(uiState.symptomQuery, activeMatches.size, otherMatches.size) {
+        if (uiState.symptomQuery.isBlank()) {
+            activeExpanded = true
+            otherExpanded = false
+        } else {
+            activeExpanded = activeMatches.isNotEmpty()
+            otherExpanded = otherMatches.isNotEmpty()
+        }
+    }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("symptoms_lazy_list"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         item {
@@ -104,7 +126,7 @@ fun SymptomsScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Tailored to Day ${insight.cycleDay} (${insight.subPhaseLabel}). Search or tap how you feel for a clear hormonal explanation.",
+                    text = "Day ${insight.cycleDay} (${insight.phase.name}). Active symptoms are open below; tap other phases to browse or log symptoms.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -125,7 +147,7 @@ fun SymptomsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("symptom_search_input"),
-                    placeholder = { Text("Search how you feel (e.g., bloating, fatigue)") },
+                    placeholder = { Text("Search how you feel (e.g., bloating, fatigue, vomiting)") },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Filled.Search,
@@ -182,192 +204,249 @@ fun SymptomsScreen(
             }
         }
 
-        if (uiState.symptomMatches.isEmpty()) {
+        // Clear guidance when a searched symptom is NOT part of normal menstruation (e.g., vomiting)
+        if (uiState.symptomMatches.isEmpty() && uiState.symptomQuery.isNotBlank()) {
+            val notice = SymptomMatcher.nonMenstrualNoticeFor(uiState.symptomQuery)
             item {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = 640.dp),
+                        .widthIn(max = 640.dp)
+                        .testTag("not_menstrual_symptom_card"),
                     shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.8.dp, hairline)
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.42f),
+                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f))
                 ) {
                     Column(
                         modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                            Text(
+                                text = "NOT PART OF MENSTRUATION",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+
                         Text(
-                            text = "No exact match for \"${uiState.symptomQuery}\"",
-                            style = MaterialTheme.typography.titleMedium
+                            text = notice.headline,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
+
                         Text(
-                            text = "Try simpler keywords like bloating, cramps, cravings, fatigue, anxiety, or dreams.",
+                            text = notice.explanation,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+
+                        HorizontalDivider(thickness = 0.7.dp, color = hairline)
+
+                        Text(
+                            text = notice.careAdvice,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
             }
-        }
-
-        items(
-            items = uiState.symptomMatches,
-            key = { it.symptom.id }
-        ) { match ->
-            SymptomMatchCard(
-                match = match,
-                hairline = hairline,
-                onLog = { onLogSymptom(match) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 640.dp)
-            )
-        }
-
-        // Optional Deep Physiology Q&A (Placeholder when Firebase declined)
-        item {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 640.dp)
-                    .testTag("deep_qa_card"),
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(0.8.dp, hairline)
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+        } else if (uiState.symptomQuery.isNotBlank()) {
+            item {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 640.dp)
+                        .testTag("general_not_menstrual_notice"),
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    border = BorderStroke(0.8.dp, hairline)
                 ) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.Top,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Psychology,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary
-                        )
-                        Text(
-                            text = "Ask a Complex Physiology Question",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Info,
+                            imageVector = Icons.Outlined.Info,
                             contentDescription = null,
                             modifier = Modifier
                                 .padding(top = 2.dp)
-                                .size(15.dp),
-                            tint = MaterialTheme.colorScheme.secondary
+                                .size(16.dp),
+                            tint = phaseColors.accent
                         )
                         Text(
-                            text = "Cloud AI Q&A requires Firebase AI Logic (currently disabled). Questions return a sample local response from the offline knowledge base.",
+                            text = "Not everything you feel is caused by your cycle—if \"${uiState.symptomQuery.trim()}\" feels sudden, severe, or not part of menstruation as you know it, trust your body and check with a doctor.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    }
-
-                    OutlinedTextField(
-                        value = deepQuestionInput,
-                        onValueChange = { deepQuestionInput = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("deep_qa_input"),
-                        placeholder = { Text("Ask why two symptoms overlap on Day ${insight.cycleDay}...") },
-                        minLines = 2,
-                        shape = MaterialTheme.shapes.small
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        Button(
-                            onClick = { onAskDeepQuestion(deepQuestionInput) },
-                            enabled = deepQuestionInput.isNotBlank() && !uiState.isAskingDeepQuestion,
-                            shape = RoundedCornerShape(50.dp),
-                            modifier = Modifier.testTag("ask_deep_qa_button")
-                        ) {
-                            Text("Preview Sample Answer")
-                        }
-                    }
-
-                    AnimatedVisibility(visible = uiState.deepAnswer != null) {
-                        uiState.deepAnswer?.let { answer ->
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                HorizontalDivider(thickness = 0.7.dp, color = hairline)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = answer.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.tertiary
-                                    )
-                                    IconButton(onClick = onDismissDeepAnswer) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Close,
-                                            contentDescription = "Dismiss sample answer"
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = answer.body,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = answer.notice,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
                     }
                 }
             }
         }
 
-        if (uiState.symptomLogs.isNotEmpty()) {
+        // Accordion 1: Active Phase Symptoms (Expanded by default)
+        if (activeMatches.isNotEmpty()) {
             item {
-                Text(
-                    text = "RECENT ON-DEVICE SYMPTOM LOGS",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                SymptomAccordionHeader(
+                    title = "Active in ${insight.phase.name}",
+                    subtitle = "Common during your current phase",
+                    count = activeMatches.size,
+                    expanded = activeExpanded,
+                    accentColor = phaseColors.accent,
+                    hairline = hairline,
+                    onToggle = { activeExpanded = !activeExpanded },
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 640.dp)
-                        .padding(top = 4.dp)
+                        .testTag("active_symptoms_accordion_header")
                 )
             }
 
-            items(
-                items = uiState.symptomLogs,
-                key = { it.id }
-            ) { log ->
-                SymptomLogHistoryCard(
-                    log = log,
+            if (activeExpanded) {
+                items(
+                    items = activeMatches,
+                    key = { "active_${it.symptom.id}" }
+                ) { match ->
+                    SymptomMatchCard(
+                        match = match,
+                        hairline = hairline,
+                        onLog = { onLogSymptom(match) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 640.dp)
+                    )
+                }
+            }
+        }
+
+        // Accordion 2: Other Cycle Phases (Collapsed by default so logs & chart stay easy to reach)
+        if (otherMatches.isNotEmpty()) {
+            item {
+                SymptomAccordionHeader(
+                    title = "Other Cycle Phases",
+                    subtitle = "Cross-phase symptom guides",
+                    count = otherMatches.size,
+                    expanded = otherExpanded,
+                    accentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     hairline = hairline,
-                    onDelete = { onDeleteLog(log.id) },
+                    onToggle = { otherExpanded = !otherExpanded },
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 640.dp)
+                        .testTag("other_symptoms_accordion_header")
                 )
+            }
+
+            if (otherExpanded) {
+                items(
+                    items = otherMatches,
+                    key = { "other_${it.symptom.id}" }
+                ) { match ->
+                    SymptomMatchCard(
+                        match = match,
+                        hairline = hairline,
+                        onLog = { onLogSymptom(match) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 640.dp)
+                    )
+                }
             }
         }
 
         item { Spacer(modifier = Modifier.height(10.dp)) }
+    }
+}
+
+@Composable
+private fun SymptomAccordionHeader(
+    title: String,
+    subtitle: String,
+    count: Int,
+    expanded: Boolean,
+    accentColor: Color,
+    hairline: Color,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interaction = remember { MutableInteractionSource() }
+
+    Surface(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(
+                interactionSource = interaction,
+                indication = ripple(bounded = true),
+                onClick = onToggle
+            ),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.8.dp, hairline)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(9.dp)
+                        .clip(CircleShape)
+                        .background(accentColor)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(50.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                ) {
+                    Text(
+                        text = "$count",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 }
 
@@ -511,61 +590,6 @@ private fun SymptomMatchCard(
                         Text(if (logged) "Logged for Today" else "Log for Today")
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SymptomLogHistoryCard(
-    log: SymptomLogEntity,
-    hairline: Color,
-    onDelete: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.8.dp, hairline)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = "Day ${log.cycleDay} · ${log.dateIso}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = log.matchedSymptomTitle,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = log.subPhaseLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            IconButton(
-                onClick = onDelete,
-                modifier = Modifier.testTag("delete_log_${log.id}")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.DeleteOutline,
-                    contentDescription = "Delete symptom log"
-                )
             }
         }
     }

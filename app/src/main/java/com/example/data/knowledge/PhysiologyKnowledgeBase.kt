@@ -1,6 +1,7 @@
 package com.example.data.knowledge
 
 import com.example.domain.model.CareRecommendation
+import com.example.domain.model.CycleGoal
 import com.example.domain.model.CyclePhase
 import com.example.domain.model.HormoneQualitativeProfile
 import com.example.domain.model.PhaseId
@@ -304,6 +305,26 @@ object PhysiologyKnowledgeBase {
 
     fun getPhase(phaseId: PhaseId): CyclePhase = phases.getValue(phaseId)
 
+    fun warmHeroPhrase(
+        subPhaseId: SubPhaseId,
+        cycleDay: Int,
+        periodDuration: Int,
+        onHormonalBirthControl: Boolean
+    ): String {
+        if (onHormonalBirthControl) {
+            return if (cycleDay <= periodDuration) "Bleed window" else "Steady hormonal rhythm"
+        }
+        return when (subPhaseId) {
+            SubPhaseId.MENSTRUAL_EARLY -> "Rest & gentle renewal"
+            SubPhaseId.MENSTRUAL_LATE -> "Turning toward renewal"
+            SubPhaseId.FOLLICULAR_EARLY -> "Fresh clarity & light"
+            SubPhaseId.FOLLICULAR_LATE -> "Rising energy & clarity"
+            SubPhaseId.OVULATORY_PEAK -> "Peak energy & glow"
+            SubPhaseId.LUTEAL_EARLY -> "Grounded & steady calm"
+            SubPhaseId.LUTEAL_LATE_PMS -> "Winding down gently"
+        }
+    }
+
     fun headlineFor(subPhaseId: SubPhaseId): String = when (subPhaseId) {
         SubPhaseId.MENSTRUAL_EARLY -> "Soft Landing & Deep Rest"
         SubPhaseId.MENSTRUAL_LATE -> "Turning the Corner Toward Renewal"
@@ -392,6 +413,163 @@ object PhysiologyKnowledgeBase {
             }
             else ->
                 "${symptom.warmExplanation} (Note: This pattern is most classic in the ${symptom.primaryPhases.joinToString { it.shortLabel }} phase, though individual bodies vary day to day.)"
+        }
+    }
+
+    fun goalFocusNoteFor(
+        goal: CycleGoal,
+        subPhaseId: SubPhaseId,
+        cycleDay: Int,
+        onHormonalBirthControl: Boolean
+    ): String {
+        if (onHormonalBirthControl) {
+            return when (goal) {
+                CycleGoal.UNDERSTANDING_BODY ->
+                    "Hormonal BC keeps endogenous estrogen and progesterone flat, preventing natural ovulation surges while maintaining steady daily support."
+                CycleGoal.MOOD_AND_ENERGY ->
+                    "Mood and energy shifts on hormonal BC often stem from steady exogenous progestin rather than natural luteal progesterone drops—track sleep and stress patterns."
+                CycleGoal.CRAMPS_AND_PMS ->
+                    "During your bleed window (Day $cycleDay), withdrawal bleeding can still trigger mild prostaglandins—warmth and magnesium remain helpful."
+                CycleGoal.FITNESS_AND_NUTRITION ->
+                    "Without natural mid-cycle estrogen spikes, training recovery tends to stay more consistent week to week—focus on steady protein and hydration."
+            }
+        }
+
+        val phase = subPhaseId.parentPhase
+        return when (goal) {
+            CycleGoal.UNDERSTANDING_BODY -> when (phase) {
+                PhaseId.MENSTRUAL -> "Whole-Body Cue: Estrogen and progesterone sit at baseline while your uterus sheds—rest supports healthy renewal."
+                PhaseId.FOLLICULAR -> "Whole-Body Cue: Climbing estradiol supports collagen, cervical gland prep, and brighter neural energy."
+                PhaseId.OVULATORY -> "Whole-Body Cue: Peak estradiol and the LH surge trigger follicle release; fertile fluid protects sperm."
+                PhaseId.LUTEAL -> "Whole-Body Cue: Progesterone elevates body temperature (+0.4°C) and slows digestion before stepping down."
+            }
+            CycleGoal.MOOD_AND_ENERGY -> when (subPhaseId) {
+                SubPhaseId.MENSTRUAL_EARLY, SubPhaseId.MENSTRUAL_LATE ->
+                    "Mood & Energy Focus: Low baseline hormones invite an inward social battery; dopamine begins lifting late in your period."
+                SubPhaseId.FOLLICULAR_EARLY, SubPhaseId.FOLLICULAR_LATE ->
+                    "Mood & Energy Focus: Rising estradiol amplifies dopamine and serotonin receptors—ideal for deep focus and upbeat plans."
+                SubPhaseId.OVULATORY_PEAK ->
+                    "Mood & Energy Focus: Peak dopamine and oxytocin sensitivity bring natural confidence, verbal ease, and social warmth."
+                SubPhaseId.LUTEAL_EARLY ->
+                    "Mood & Energy Focus: Rising progesterone boosts calming GABA pathways—lean into steady, unhurried routines."
+                SubPhaseId.LUTEAL_LATE_PMS ->
+                    "Mood & Energy Focus: Rapid drops in GABA-supporting progesterone and serotonin—plus warmer sleep—can heighten sensitivity; protect bedtime."
+            }
+            CycleGoal.CRAMPS_AND_PMS -> when (subPhaseId) {
+                SubPhaseId.MENSTRUAL_EARLY, SubPhaseId.MENSTRUAL_LATE ->
+                    "Comfort & PMS Focus: Prostaglandins drive uterine cramps and faster bowels early on; apply heat and favor omega-3s + ginger."
+                SubPhaseId.FOLLICULAR_EARLY, SubPhaseId.FOLLICULAR_LATE ->
+                    "Comfort & PMS Focus: Prostaglandins and fluid retention have cleared—enjoy your lowest-inflammation window."
+                SubPhaseId.OVULATORY_PEAK ->
+                    "Comfort & PMS Focus: Watch for brief one-sided pelvic twinges (Mittelschmerz) as the mature follicle releases."
+                SubPhaseId.LUTEAL_EARLY ->
+                    "Comfort & PMS Focus: Progesterone slows gut motility—support digestion early with potassium, warm water, and gentle walks."
+                SubPhaseId.LUTEAL_LATE_PMS ->
+                    "Comfort & PMS Focus: Peak PMS sensitivity window—pair magnesium (dark chocolate) and steady meals to soften bloating, tenderness, and mood dips."
+            }
+            CycleGoal.FITNESS_AND_NUTRITION -> when (phase) {
+                PhaseId.MENSTRUAL ->
+                    "Fuel & Movement Focus: Replenish iron + vitamin C and keep movement restorative (walking, gentle stretching)."
+                PhaseId.FOLLICULAR ->
+                    "Fuel & Movement Focus: High insulin sensitivity means your body uses complex carbs efficiently—great window for HIIT and progressive strength."
+                PhaseId.OVULATORY ->
+                    "Fuel & Movement Focus: Peak strength & PR energy! Warm up joints carefully because peak estrogen increases ligament laxity."
+                PhaseId.LUTEAL ->
+                    "Fuel & Movement Focus: Resting metabolism burns ~200 extra kcal/day with lower insulin sensitivity—pair complex carbs with protein/fat and favor Pilates or moderate lifting."
+            }
+        }
+    }
+
+    fun hormonalBcSummary(cycleDay: Int, periodDuration: Int): Pair<String, String> {
+        return if (cycleDay <= periodDuration) {
+            "Steady Support · Bleed Window" to
+                "On Day $cycleDay (Hormonal BC mode), your body is in its expected bleed/placebo window. Hormonal birth control suppresses natural ovulation and keeps endogenous estradiol and progesterone flat."
+        } else {
+            "Suppressed Steady State" to
+                "On Day $cycleDay (Hormonal BC mode), active hormones hold natural estrogen, progesterone, and LH steady—so no natural ovulation surge or fertile window is predicted."
+        }
+    }
+
+    /**
+     * Warm, jargon-free 2-sentence daily summary written like a caring friend for the minimalist Home screen.
+     */
+    fun friendSummaryFor(
+        subPhaseId: SubPhaseId,
+        periodDuration: Int,
+        cycleDay: Int,
+        onHormonalBirthControl: Boolean
+    ): String {
+        if (onHormonalBirthControl) {
+            return if (cycleDay <= periodDuration) {
+                "Your body is taking a gentle pause during your bleed days right now. Keep things cozy, stay hydrated, and give yourself extra softness today."
+            } else {
+                "Your rhythm is holding steady and balanced today without big ups and downs. Move at whatever pace feels kindest to your body."
+            }
+        }
+        return when (subPhaseId) {
+            SubPhaseId.MENSTRUAL_EARLY ->
+                "Your body is working hard behind the scenes today, so it's completely natural to crave cozy blankets and quiet. Take things slow and let yourself rest without guilt."
+            SubPhaseId.MENSTRUAL_LATE ->
+                "You're gently turning a corner as the heavier part of your period winds down. A little extra warmth and nourishment will help your energy trickle back in."
+            SubPhaseId.FOLLICULAR_EARLY ->
+                "A fresh wave of lightness is starting to settle in after your period. Today is a gentle, easy day to follow whatever sparks your curiosity."
+            SubPhaseId.FOLLICULAR_LATE ->
+                "Your energy and focus are naturally lifting right now, making everything feel a bit brighter. Enjoy the extra pep, and remember there's still no rush."
+            SubPhaseId.OVULATORY_PEAK ->
+                "You're right in your brightest window of the month, when connection and confidence often come easiest. Soak up the warmth and do something that feels good to you."
+            SubPhaseId.LUTEAL_EARLY ->
+                "Things are shifting into a calmer, steadier gear as your body focuses inward. Cozy meals and unhurried routines will feel especially grounding today."
+            SubPhaseId.LUTEAL_LATE_PMS ->
+                "Your body is working overtime right before your next period, so extra hunger, tender feelings, or sleepiness make total sense. Be extra gentle with yourself—you deserve the softness."
+        }
+    }
+
+    /**
+     * Strictly 1-sentence, reassuring, jargon-free explanation shown when tapping a mood/symptom chip.
+     */
+    fun reassuringMoodExplanation(
+        chip: com.example.domain.model.QuickMoodChip,
+        phaseId: PhaseId,
+        onHormonalBirthControl: Boolean
+    ): String {
+        if (onHormonalBirthControl) {
+            return when (chip) {
+                com.example.domain.model.QuickMoodChip.TIRED ->
+                    "Even on steady birth control, everyday sleep, stress, or your bleed week can leave you needing extra rest—listen to that gentle cue."
+                com.example.domain.model.QuickMoodChip.CRAMPS ->
+                    "Mild cramping can still pop up around your bleed days as your womb gently clears, and a warm heating pad can help soothe it right away."
+                com.example.domain.model.QuickMoodChip.BLOATED ->
+                    "A little puffiness is completely normal as fluid shifts day to day, and gentle movement or warm tea usually helps it settle."
+                com.example.domain.model.QuickMoodChip.SENSITIVE ->
+                    "Feeling a bit tender today doesn't mean anything is wrong—give yourself some breathing room and kind company."
+                com.example.domain.model.QuickMoodChip.ENERGIZED ->
+                    "That steady spark of energy is yours to enjoy—lean into whatever feels uplifting without overdoing it."
+            }
+        }
+        return when (chip) {
+            com.example.domain.model.QuickMoodChip.TIRED -> when (phaseId) {
+                PhaseId.MENSTRUAL -> "Feeling sleepy right now is your body asking for quiet recovery while it renews itself during your period."
+                PhaseId.LUTEAL -> "Your body is burning extra energy behind the scenes and sleeping warmer right now, so needing an early night makes total sense."
+                else -> "Feeling tired mid-cycle is a gentle reminder to pause, hydrate, and catch up on rest without judging yourself."
+            }
+            com.example.domain.model.QuickMoodChip.CRAMPS -> when (phaseId) {
+                PhaseId.MENSTRUAL -> "Those aches come from gentle muscle waves helping your period flow smoothly, and warmth on your belly can bring quick relief."
+                PhaseId.OVULATORY -> "A mild one-sided twinge mid-cycle is very common right around egg release and usually settles softly on its own."
+                else -> "A little pre-period or mid-cycle tightness can happen as your body prepares to shift gears—take it easy with a warm cup of tea."
+            }
+            com.example.domain.model.QuickMoodChip.BLOATED -> when (phaseId) {
+                PhaseId.LUTEAL -> "Digestion naturally slows down a bit before your period, so feeling fuller or puffy right now is completely normal and temporary."
+                else -> "Holding onto a little extra water is just your body's natural rhythm shifting and will ease up gently on its own."
+            }
+            com.example.domain.model.QuickMoodChip.SENSITIVE -> when (phaseId) {
+                PhaseId.LUTEAL -> "Your feelings can feel closer to the surface right before your period, so treat yourself with the same kindness you'd give a close friend."
+                PhaseId.MENSTRUAL -> "Everything is at a quiet low tide right now, which makes wanting comfort and soft boundaries completely healthy."
+                else -> "Having a tender heart day can happen in any phase—nothing is wrong with you, and it's okay to take things slowly."
+            }
+            com.example.domain.model.QuickMoodChip.ENERGIZED -> when (phaseId) {
+                PhaseId.FOLLICULAR, PhaseId.OVULATORY -> "Your natural lift right now is real—enjoy the brighter mood and follow what excites you today."
+                else -> "Even in quieter parts of your cycle, good sleep and nourishment can spark a lovely burst of steady energy."
+            }
         }
     }
 }

@@ -48,6 +48,19 @@ data class SimpleDate(
         return fromEpochDay(this.toEpochDay() + days)
     }
 
+    /**
+     * Returns 0 = Sunday .. 6 = Saturday for calendar grid rendering.
+     */
+    fun dayOfWeekIndex(): Int {
+        // 1970-01-01 was Thursday (index 4)
+        return Math.floorMod(toEpochDay() + 4L, 7L).toInt()
+    }
+
+    fun monthDisplayTitle(): String {
+        val fullName = FULL_MONTH_NAMES.getOrElse(month - 1) { "January" }
+        return "$fullName $year"
+    }
+
     fun toIsoString(): String {
         val m = month.toString().padStart(2, '0')
         val d = day.toString().padStart(2, '0')
@@ -70,6 +83,23 @@ data class SimpleDate(
             "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
         )
 
+        private val FULL_MONTH_NAMES = listOf(
+            "January", "February", "March", "April", "May", "June",
+            "July", "August", "September", "October", "November", "December"
+        )
+
+        fun daysInMonth(year: Int, month: Int): Int {
+            return when (month) {
+                1, 3, 5, 7, 8, 10, 12 -> 31
+                4, 6, 9, 11 -> 30
+                2 -> {
+                    val leap = (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)
+                    if (leap) 29 else 28
+                }
+                else -> 30
+            }
+        }
+
         fun today(): SimpleDate {
             val cal = Calendar.getInstance()
             return SimpleDate(
@@ -89,7 +119,7 @@ data class SimpleDate(
         }
 
         fun fromEpochDay(epochDay: Long): SimpleDate {
-            var z = epochDay + 719468L
+            val z = epochDay + 719468L
             val era = (if (z >= 0) z else z - 146096L) / 146097L
             val doe = z - era * 146097L
             val yoe = (doe - doe / 1460L + doe / 36524L - doe / 146096L) / 365L
@@ -104,11 +134,23 @@ data class SimpleDate(
     }
 }
 
-enum class PhaseId(val displayName: String, val shortLabel: String) {
-    MENSTRUAL("Menstrual Phase", "Menstrual"),
-    FOLLICULAR("Follicular Phase", "Follicular"),
-    OVULATORY("Ovulatory Phase", "Ovulatory"),
-    LUTEAL("Luteal Phase", "Luteal")
+enum class PhaseId(
+    val displayName: String,
+    val shortLabel: String,
+    val friendlyLabel: String
+) {
+    MENSTRUAL("Menstrual Phase", "Menstrual", "Rest & Reset"),
+    FOLLICULAR("Follicular Phase", "Follicular", "Rising Energy"),
+    OVULATORY("Ovulatory Phase", "Ovulatory", "Peak Glow"),
+    LUTEAL("Luteal Phase", "Luteal", "Winding Down")
+}
+
+enum class QuickMoodChip(val label: String) {
+    TIRED("Tired"),
+    CRAMPS("Cramps"),
+    BLOATED("Bloated"),
+    SENSITIVE("Sensitive"),
+    ENERGIZED("Energized")
 }
 
 enum class SubPhaseId(val label: String, val parentPhase: PhaseId) {
@@ -119,6 +161,44 @@ enum class SubPhaseId(val label: String, val parentPhase: PhaseId) {
     OVULATORY_PEAK("Ovulatory Window · Peak Surge", PhaseId.OVULATORY),
     LUTEAL_EARLY("Early Luteal · Progesterone Calm", PhaseId.LUTEAL),
     LUTEAL_LATE_PMS("Late Luteal · PMS Sensitivity Window", PhaseId.LUTEAL)
+}
+
+enum class CycleGoal(
+    val title: String,
+    val subtitle: String,
+    val badgeLabel: String
+) {
+    UNDERSTANDING_BODY(
+        title = "Understanding my body",
+        subtitle = "Balanced daily hormone insights & cycle literacy",
+        badgeLabel = "Whole-Body Guide"
+    ),
+    MOOD_AND_ENERGY(
+        title = "Mood & energy clarity",
+        subtitle = "Focus on serotonin, dopamine, GABA & sleep shifts",
+        badgeLabel = "Mood & Energy"
+    ),
+    CRAMPS_AND_PMS(
+        title = "Tracking cramps & PMS",
+        subtitle = "Prostaglandin relief, bloating & late-luteal care",
+        badgeLabel = "Comfort & PMS"
+    ),
+    FITNESS_AND_NUTRITION(
+        title = "Fitness & nutrition sync",
+        subtitle = "Insulin sensitivity, metabolism & training pacing",
+        badgeLabel = "Fuel & Movement"
+    )
+}
+
+enum class CervicalFluidType(
+    val label: String,
+    val hormoneCue: String,
+    val indicatesPeakEstrogen: Boolean
+) {
+    DRY("Dry", "Low baseline estrogen (post-period or late luteal)", false),
+    STICKY("Sticky", "Early rising estrogen before fertile window", false),
+    CREAMY("Creamy", "Estrogen rising steadily in follicular phase", false),
+    EGG_WHITE("Egg-White", "Peak estradiol fertile fluid around ovulation", true)
 }
 
 enum class SymptomCategory(val label: String) {
@@ -198,6 +278,7 @@ data class DailyInsight(
     val targetDate: SimpleDate,
     val cycleDay: Int,
     val cycleLength: Int,
+    val periodDuration: Int,
     val lutealLength: Int,
     val predictedOvulationDay: Int,
     val phase: CyclePhase,
@@ -206,12 +287,18 @@ data class DailyInsight(
     val phaseDayRange: IntRange,
     val headline: String,
     val warmSummary: String,
+    val primaryGoal: CycleGoal,
+    val goalFocusNote: String,
     val expectedReactions: List<String>,
     val hormoneLevels: HormoneLevels,
     val clinicalValues: ClinicalHormoneValues,
     val careRecommendation: CareRecommendation,
     val daysUntilNextPeriod: Int,
     val isFertileWindow: Boolean,
+    val onHormonalBirthControl: Boolean,
+    val loggedBbtCelsius: Double? = null,
+    val bbtConfirmedOvulation: Boolean = false,
+    val loggedCervicalFluid: CervicalFluidType? = null,
     val phaseProgress: Float
 )
 
@@ -228,6 +315,10 @@ data class SymptomMatchResult(
 
 data class CycleConfiguration(
     val lastPeriodStartDate: SimpleDate,
-    val averageCycleLength: Int = 29,
-    val averageLutealLength: Int = 14
+    val averageCycleLength: Int = 28,
+    val typicalPeriodDuration: Int = 5,
+    val averageLutealLength: Int = 14,
+    val primaryGoal: CycleGoal = CycleGoal.UNDERSTANDING_BODY,
+    val onHormonalBirthControl: Boolean = false,
+    val hasCompletedOnboarding: Boolean = false
 )

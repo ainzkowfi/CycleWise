@@ -1,8 +1,10 @@
 package com.example.domain.engine
 
 import com.example.data.knowledge.PhysiologyKnowledgeBase
-import com.example.domain.model.CycleConfiguration
+import com.example.domain.model.CervicalFluidType
 import com.example.domain.model.ClinicalHormoneValues
+import com.example.domain.model.CycleConfiguration
+import com.example.domain.model.CycleGoal
 import com.example.domain.model.DailyInsight
 import com.example.domain.model.HormoneDataPoint
 import com.example.domain.model.HormoneLevels
@@ -18,16 +20,21 @@ import kotlin.math.roundToInt
  * Deterministic, 100% offline-first cycle prediction & hormone interpolation engine.
  * Never hardcodes 28-day assumptions; scales dynamically using:
  *   predictedOvulationDay = predictedCycleLength - averageLutealLength
+ * and respects user-calibrated period duration, personal goals, hormonal BC status, and BBT/fluid signals.
  */
 object CycleEngine {
 
     const val MIN_CYCLE_LENGTH = 21
     const val MAX_CYCLE_LENGTH = 45
+    const val MIN_PERIOD_DURATION = 2
+    const val MAX_PERIOD_DURATION = 8
     const val MIN_LUTEAL_LENGTH = 10
     const val MAX_LUTEAL_LENGTH = 17
+    const val DEFAULT_BBT_BASELINE_C = 36.3
 
     data class CyclePhaseBoundaries(
         val cycleLength: Int,
+        val periodDuration: Int,
         val lutealLength: Int,
         val predictedOvulationDay: Int,
         val menstrualRange: IntRange,
@@ -38,14 +45,17 @@ object CycleEngine {
 
     fun computeBoundaries(
         averageCycleLength: Int,
-        averageLutealLength: Int = 14
+        averageLutealLength: Int = 14,
+        typicalPeriodDuration: Int = 5
     ): CyclePhaseBoundaries {
         val safeCycleLength = averageCycleLength.coerceIn(MIN_CYCLE_LENGTH, MAX_CYCLE_LENGTH)
         val maxAllowedLuteal = (safeCycleLength - 9).coerceAtLeast(MIN_LUTEAL_LENGTH)
         val safeLutealLength = averageLutealLength.coerceIn(MIN_LUTEAL_LENGTH, min(MAX_LUTEAL_LENGTH, maxAllowedLuteal))
 
         val predictedOvulationDay = (safeCycleLength - safeLutealLength).coerceAtLeast(8)
-        val menstrualEnd = min(5, predictedOvulationDay - 3).coerceAtLeast(3)
+        val menstrualEnd = typicalPeriodDuration
+            .coerceIn(MIN_PERIOD_DURATION, MAX_PERIOD_DURATION)
+            .coerceAtMost((predictedOvulationDay - 3).coerceAtLeast(MIN_PERIOD_DURATION))
         val ovulatoryStart = (predictedOvulationDay - 1).coerceAtLeast(menstrualEnd + 2)
         val ovulatoryEnd = (predictedOvulationDay + 1).coerceAtMost(safeCycleLength - 2)
         val follicularEnd = (ovulatoryStart - 1).coerceAtLeast(menstrualEnd + 1)
@@ -53,6 +63,7 @@ object CycleEngine {
 
         return CyclePhaseBoundaries(
             cycleLength = safeCycleLength,
+            periodDuration = menstrualEnd,
             lutealLength = safeLutealLength,
             predictedOvulationDay = predictedOvulationDay,
             menstrualRange = 1..menstrualEnd,
@@ -101,6 +112,14 @@ object CycleEngine {
         PhaseId.LUTEAL -> boundaries.lutealRange
     }
 
+    fun isThermalShiftConfirmed(
+        bbtCelsius: Double?,
+        baselineCelsius: Double = DEFAULT_BBT_BASELINE_C
+    ): Boolean {
+        if (bbtCelsius == null) return false
+        return bbtCelsius >= baselineCelsius + 0.3
+    }
+
     /**
      * Generates a daily insight for a specific calendar targetDate.
      */
@@ -108,14 +127,29 @@ object CycleEngine {
         lastPeriodStartDate: SimpleDate,
         averageCycleLength: Int,
         averageLutealLength: Int = 14,
-        targetDate: SimpleDate
+        targetDate: SimpleDate,
+        typicalPeriodDuration: Int = 5,
+        primaryGoal: CycleGoal = CycleGoal.UNDERSTANDING_BODY,
+        onHormonalBirthControl: Boolean = false,
+        loggedBbtCelsius: Double? = null,
+        bbtBaselineCelsius: Double = DEFAULT_BBT_BASELINE_C,
+        loggedCervicalFluid: CervicalFluidType? = null
     ): DailyInsight {
-        val boundaries = computeBoundaries(averageCycleLength, averageLutealLength)
+        val boundaries = computeBoundaries(
+            averageCycleLength = averageCycleLength,
+            averageLutealLength = averageLutealLength,
+            typicalPeriodDuration = typicalPeriodDuration
+        )
         val cycleDay = calculateCycleDay(lastPeriodStartDate, boundaries.cycleLength, targetDate)
         return getInsightForCycleDay(
             cycleDay = cycleDay,
             boundaries = boundaries,
-            targetDate = targetDate
+            targetDate = targetDate,
+            primaryGoal = primaryGoal,
+            onHormonalBirthControl = onHormonalBirthControl,
+            loggedBbtCelsius = loggedBbtCelsius,
+            bbtBaselineCelsius = bbtBaselineCelsius,
+            loggedCervicalFluid = loggedCervicalFluid
         )
     }
 
@@ -125,20 +159,37 @@ object CycleEngine {
     fun getInsightForCycleDay(
         cycleDay: Int,
         config: CycleConfiguration,
-        targetDate: SimpleDate = config.lastPeriodStartDate.plusDays(cycleDay - 1)
+        targetDate: SimpleDate = config.lastPeriodStartDate.plusDays(cycleDay - 1),
+        loggedBbtCelsius: Double? = null,
+        bbtBaselineCelsius: Double = DEFAULT_BBT_BASELINE_C,
+        loggedCervicalFluid: CervicalFluidType? = null
     ): DailyInsight {
-        val boundaries = computeBoundaries(config.averageCycleLength, config.averageLutealLength)
+        val boundaries = computeBoundaries(
+            averageCycleLength = config.averageCycleLength,
+            averageLutealLength = config.averageLutealLength,
+            typicalPeriodDuration = config.typicalPeriodDuration
+        )
         return getInsightForCycleDay(
             cycleDay = cycleDay.coerceIn(1, boundaries.cycleLength),
             boundaries = boundaries,
-            targetDate = targetDate
+            targetDate = targetDate,
+            primaryGoal = config.primaryGoal,
+            onHormonalBirthControl = config.onHormonalBirthControl,
+            loggedBbtCelsius = loggedBbtCelsius,
+            bbtBaselineCelsius = bbtBaselineCelsius,
+            loggedCervicalFluid = loggedCervicalFluid
         )
     }
 
     fun getInsightForCycleDay(
         cycleDay: Int,
         boundaries: CyclePhaseBoundaries,
-        targetDate: SimpleDate
+        targetDate: SimpleDate,
+        primaryGoal: CycleGoal = CycleGoal.UNDERSTANDING_BODY,
+        onHormonalBirthControl: Boolean = false,
+        loggedBbtCelsius: Double? = null,
+        bbtBaselineCelsius: Double = DEFAULT_BBT_BASELINE_C,
+        loggedCervicalFluid: CervicalFluidType? = null
     ): DailyInsight {
         val clampedDay = cycleDay.coerceIn(1, boundaries.cycleLength)
         val subPhaseId = resolveSubPhase(clampedDay, boundaries)
@@ -148,40 +199,88 @@ object CycleEngine {
         val (normalized, clinical) = interpolateHormones(
             cycleDay = clampedDay,
             cycleLength = boundaries.cycleLength,
-            predictedOvulationDay = boundaries.predictedOvulationDay
+            predictedOvulationDay = boundaries.predictedOvulationDay,
+            onHormonalBirthControl = onHormonalBirthControl
         )
 
-        val expectedReactions = buildExpectedReactions(subPhaseId, phase.commonSymptoms.map { it.symptom })
+        val expectedReactions = if (onHormonalBirthControl) {
+            if (clampedDay in boundaries.menstrualRange) {
+                listOf(
+                    "Withdrawal bleed & mild prostaglandin cramping",
+                    "Consistent baseline hormone levels (no endogenous spike)"
+                )
+            } else {
+                listOf(
+                    "Ovulation suppressed by steady exogenous hormone support",
+                    "Flattened estradiol & progesterone curve across active days",
+                    "Predictable day-to-day baseline without natural LH surge"
+                )
+            }
+        } else {
+            buildExpectedReactions(subPhaseId, phase.commonSymptoms.map { it.symptom })
+        }
+
         val daysUntilNextPeriod = (boundaries.cycleLength - clampedDay + 1).coerceAtLeast(1)
         val fertileStart = (boundaries.predictedOvulationDay - 4).coerceAtLeast(boundaries.menstrualRange.last + 1)
         val fertileEnd = boundaries.ovulatoryRange.last
-        val isFertileWindow = clampedDay in fertileStart..fertileEnd
+        val isFertileWindow = !onHormonalBirthControl && (
+            clampedDay in fertileStart..fertileEnd || loggedCervicalFluid == CervicalFluidType.EGG_WHITE
+            )
 
         val span = (phaseRange.last - phaseRange.first).coerceAtLeast(1)
         val phaseProgress = ((clampedDay - phaseRange.first).toFloat() / span.toFloat()).coerceIn(0f, 1f)
+
+        val (headline, warmSummary) = if (onHormonalBirthControl) {
+            PhysiologyKnowledgeBase.hormonalBcSummary(clampedDay, boundaries.periodDuration)
+        } else {
+            PhysiologyKnowledgeBase.headlineFor(subPhaseId) to
+                PhysiologyKnowledgeBase.warmSummaryFor(
+                    subPhaseId = subPhaseId,
+                    cycleDay = clampedDay,
+                    predictedOvulationDay = boundaries.predictedOvulationDay
+                )
+        }
+
+        val goalFocusNote = PhysiologyKnowledgeBase.goalFocusNoteFor(
+            goal = primaryGoal,
+            subPhaseId = subPhaseId,
+            cycleDay = clampedDay,
+            onHormonalBirthControl = onHormonalBirthControl
+        )
+
+        val bbtConfirmed = !onHormonalBirthControl &&
+            isThermalShiftConfirmed(loggedBbtCelsius, bbtBaselineCelsius)
 
         return DailyInsight(
             targetDate = targetDate,
             cycleDay = clampedDay,
             cycleLength = boundaries.cycleLength,
+            periodDuration = boundaries.periodDuration,
             lutealLength = boundaries.lutealLength,
             predictedOvulationDay = boundaries.predictedOvulationDay,
             phase = phase,
             subPhaseId = subPhaseId,
-            subPhaseLabel = subPhaseId.label,
+            subPhaseLabel = if (onHormonalBirthControl) {
+                if (clampedDay in boundaries.menstrualRange) "Hormonal BC · Withdrawal Bleed Window"
+                else "Hormonal BC · Steady Active Days"
+            } else {
+                subPhaseId.label
+            },
             phaseDayRange = phaseRange,
-            headline = PhysiologyKnowledgeBase.headlineFor(subPhaseId),
-            warmSummary = PhysiologyKnowledgeBase.warmSummaryFor(
-                subPhaseId = subPhaseId,
-                cycleDay = clampedDay,
-                predictedOvulationDay = boundaries.predictedOvulationDay
-            ),
+            headline = headline,
+            warmSummary = warmSummary,
+            primaryGoal = primaryGoal,
+            goalFocusNote = goalFocusNote,
             expectedReactions = expectedReactions,
             hormoneLevels = normalized,
             clinicalValues = clinical,
             careRecommendation = phase.careAndLifestyle,
             daysUntilNextPeriod = daysUntilNextPeriod,
             isFertileWindow = isFertileWindow,
+            onHormonalBirthControl = onHormonalBirthControl,
+            loggedBbtCelsius = loggedBbtCelsius,
+            bbtConfirmedOvulation = bbtConfirmed,
+            loggedCervicalFluid = loggedCervicalFluid,
             phaseProgress = phaseProgress
         )
     }
@@ -191,15 +290,22 @@ object CycleEngine {
      */
     fun generateFullCycleCurve(
         averageCycleLength: Int,
-        averageLutealLength: Int = 14
+        averageLutealLength: Int = 14,
+        typicalPeriodDuration: Int = 5,
+        onHormonalBirthControl: Boolean = false
     ): List<HormoneDataPoint> {
-        val boundaries = computeBoundaries(averageCycleLength, averageLutealLength)
+        val boundaries = computeBoundaries(
+            averageCycleLength = averageCycleLength,
+            averageLutealLength = averageLutealLength,
+            typicalPeriodDuration = typicalPeriodDuration
+        )
         return (1..boundaries.cycleLength).map { day ->
             val subPhase = resolveSubPhase(day, boundaries)
             val (norm, clin) = interpolateHormones(
                 cycleDay = day,
                 cycleLength = boundaries.cycleLength,
-                predictedOvulationDay = boundaries.predictedOvulationDay
+                predictedOvulationDay = boundaries.predictedOvulationDay,
+                onHormonalBirthControl = onHormonalBirthControl
             )
             HormoneDataPoint(
                 cycleDay = day,
@@ -215,13 +321,28 @@ object CycleEngine {
      * Maps any cycle length onto the canonical 28-day clinical hormone timeline:
      *   - [1 .. predictedOvulationDay] -> [1.0 .. 14.0] (follicular scaling)
      *   - [predictedOvulationDay .. cycleLength] -> [14.0 .. 28.0] (luteal scaling)
-     * Then cosine-interpolates clinical serum anchor points and normalizes to [0.0f .. 1.0f].
+     * When on hormonal birth control, returns flattened suppressed endogenous curves.
      */
     fun interpolateHormones(
         cycleDay: Int,
         cycleLength: Int,
-        predictedOvulationDay: Int
+        predictedOvulationDay: Int,
+        onHormonalBirthControl: Boolean = false
     ): Pair<HormoneLevels, ClinicalHormoneValues> {
+        if (onHormonalBirthControl) {
+            return HormoneLevels(
+                estrogen = 0.10f,
+                progesterone = 0.05f,
+                lh = 0.09f,
+                fsh = 0.18f
+            ) to ClinicalHormoneValues(
+                estradiolPgMl = 35,
+                progesteroneNgMl = 1.0,
+                lhIuL = 6,
+                fshIuL = 3
+            )
+        }
+
         val day = cycleDay.coerceIn(1, cycleLength)
         val t: Double = if (day <= predictedOvulationDay) {
             val preSpan = (predictedOvulationDay - 1).coerceAtLeast(1).toDouble()
@@ -293,7 +414,6 @@ object CycleEngine {
         }
     }
 
-    // Clinical 28-day baseline anchors matching Section B
     private val ESTRADIOL_ANCHORS = listOf(
         1.0 to 35.0,
         5.0 to 45.0,

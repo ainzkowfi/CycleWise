@@ -1,51 +1,52 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.DirectionsRun
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,33 +57,34 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.domain.engine.CycleEngine
 import com.example.domain.model.CycleConfiguration
+import com.example.domain.model.CycleGoal
 import com.example.domain.model.SimpleDate
 import com.example.ui.theme.phaseColorsFor
 import com.example.ui.viewmodel.CycleUiState
-import kotlinx.coroutines.delay
+import com.example.ui.viewmodel.UpdateState
 import kotlin.math.roundToInt
 
 @Composable
 fun CareScreen(
     uiState: CycleUiState,
     onOpenSettings: () -> Unit,
-    onPartnerTipCopied: () -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onUpdateNow: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val insight = uiState.dailyInsight ?: return
     val phaseColors = phaseColorsFor(insight.phase.id)
     val hairline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
-    val clipboard = LocalClipboardManager.current
 
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("care_lazy_list"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -95,12 +97,12 @@ fun CareScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = "Care & Partner Support",
+                    text = "Care & Wellness",
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Nourishment, movement pacing, and supportive partner cues for Day ${insight.cycleDay} (${insight.phase.name}).",
+                    text = "Nourishment, movement pacing, and supportive care for Day ${insight.cycleDay} (${insight.phase.name}).",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -135,101 +137,6 @@ fun CareScreen(
             )
         }
 
-        // Partner Tips Card with hairline prompt rows and animated Copied state
-        item {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 640.dp)
-                    .testTag("partner_tips_card"),
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(0.8.dp, hairline)
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.FavoriteBorder,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Column {
-                            Text(
-                                text = "PARTNER CARE PROMPTS",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = "Ways a partner can show up warmly today",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                        }
-                    }
-
-                    insight.careRecommendation.partnerTips.forEachIndexed { idx, tip ->
-                        var copied by remember(tip) { mutableStateOf(false) }
-                        LaunchedEffect(copied) {
-                            if (copied) {
-                                delay(1600)
-                                copied = false
-                            }
-                        }
-
-                        if (idx > 0) {
-                            HorizontalDivider(thickness = 0.7.dp, color = hairline)
-                        }
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = tip,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 8.dp)
-                            )
-                            IconButton(
-                                onClick = {
-                                    clipboard.setText(
-                                        AnnotatedString(
-                                            "Today (${insight.phase.name} · Day ${insight.cycleDay}): $tip"
-                                        )
-                                    )
-                                    copied = true
-                                    onPartnerTipCopied()
-                                },
-                                modifier = Modifier.testTag("copy_partner_tip_button")
-                            ) {
-                                AnimatedContent(
-                                    targetState = copied,
-                                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                                    label = "copy_icon_state"
-                                ) { isCopied ->
-                                    Icon(
-                                        imageVector = if (isCopied) Icons.Filled.Check else Icons.Filled.ContentCopy,
-                                        contentDescription = if (isCopied) "Copied" else "Copy partner tip",
-                                        tint = if (isCopied) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
         // Cycle Rhythm Calibration Card
         item {
             Surface(
@@ -257,11 +164,12 @@ fun CareScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "${uiState.configuration.averageCycleLength}-day cycle · ${uiState.configuration.averageLutealLength}-day luteal",
+                            text = "${uiState.configuration.averageCycleLength}-day cycle · ${uiState.configuration.typicalPeriodDuration}-day period · ${uiState.configuration.averageLutealLength}-day luteal",
                             style = MaterialTheme.typography.titleMedium
                         )
+                        val bcNote = if (uiState.configuration.onHormonalBirthControl) " · Hormonal BC" else ""
                         Text(
-                            text = "Last period started ${uiState.configuration.lastPeriodStartDate.toDisplayString()}",
+                            text = "Started ${uiState.configuration.lastPeriodStartDate.toDisplayString()} · ${uiState.configuration.primaryGoal.badgeLabel}$bcNote",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -281,6 +189,26 @@ fun CareScreen(
                         Text("Edit")
                     }
                 }
+            }
+        }
+
+        // Quiet App Version & Manual Update Check Card
+        item {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 640.dp),
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(0.8.dp, hairline)
+            ) {
+                AppVersionFooterRow(
+                    appVersionName = uiState.appVersionName,
+                    updateState = uiState.updateState,
+                    onCheckForUpdates = onCheckForUpdates,
+                    onUpdateNow = onUpdateNow,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)
+                )
             }
         }
 
@@ -349,19 +277,34 @@ private fun CareSectionCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CycleSettingsBottomSheet(
     currentConfig: CycleConfiguration,
-    onSave: (lastPeriodStart: SimpleDate, cycleLength: Int, lutealLength: Int) -> Unit,
+    appVersionName: String,
+    updateState: UpdateState,
+    onSave: (
+        lastPeriodStart: SimpleDate,
+        cycleLength: Int,
+        periodDuration: Int,
+        lutealLength: Int,
+        primaryGoal: CycleGoal,
+        onHormonalBirthControl: Boolean
+    ) -> Unit,
+    onReopenOnboarding: () -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onUpdateNow: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var periodStart by remember(currentConfig) { mutableStateOf(currentConfig.lastPeriodStartDate) }
     var cycleLength by remember(currentConfig) { mutableIntStateOf(currentConfig.averageCycleLength) }
+    var periodDuration by remember(currentConfig) { mutableIntStateOf(currentConfig.typicalPeriodDuration) }
     var lutealLength by remember(currentConfig) { mutableIntStateOf(currentConfig.averageLutealLength) }
+    var primaryGoal by remember(currentConfig) { mutableStateOf(currentConfig.primaryGoal) }
+    var onHormonalBc by remember(currentConfig) { mutableStateOf(currentConfig.onHormonalBirthControl) }
 
-    val previewBoundaries = CycleEngine.computeBoundaries(cycleLength, lutealLength)
+    val previewBoundaries = CycleEngine.computeBoundaries(cycleLength, lutealLength, periodDuration)
     val hairline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
 
     ModalBottomSheet(
@@ -371,13 +314,27 @@ fun CycleSettingsBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text(
-                text = "Personalize Your Cycle Rhythm",
-                style = MaterialTheme.typography.headlineSmall
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Personalize Your Cycle Rhythm",
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    onClick = onReopenOnboarding,
+                    modifier = Modifier.testTag("reopen_onboarding_button")
+                ) {
+                    Text("Welcome Setup")
+                }
+            }
 
             Surface(
                 shape = MaterialTheme.shapes.medium,
@@ -462,6 +419,29 @@ fun CycleSettingsBottomSheet(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
+                        text = "Typical Period Duration",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        text = "$periodDuration days",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Slider(
+                    value = periodDuration.toFloat(),
+                    onValueChange = { periodDuration = it.roundToInt() },
+                    valueRange = CycleEngine.MIN_PERIOD_DURATION.toFloat()..CycleEngine.MAX_PERIOD_DURATION.toFloat(),
+                    modifier = Modifier.testTag("period_duration_slider")
+                )
+            }
+
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
                         text = "Average Luteal Phase",
                         style = MaterialTheme.typography.titleSmall
                     )
@@ -479,15 +459,67 @@ fun CycleSettingsBottomSheet(
                 )
             }
 
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Primary Focus",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    CycleGoal.entries.forEach { goal ->
+                        FilterChip(
+                            selected = primaryGoal == goal,
+                            onClick = { primaryGoal = goal },
+                            label = { Text(goal.badgeLabel) },
+                            shape = RoundedCornerShape(50.dp),
+                            modifier = Modifier.testTag("settings_goal_${goal.name.lowercase()}")
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp)
+                ) {
+                    Text(
+                        text = "Hormonal Birth Control",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        text = "Suppresses natural ovulation surges & flattens curves.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = onHormonalBc,
+                    onCheckedChange = { onHormonalBc = it },
+                    modifier = Modifier.testTag("settings_hormonal_bc_switch")
+                )
+            }
+
             Surface(
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
                 shape = MaterialTheme.shapes.small
             ) {
                 Text(
-                    text = "Dynamic Prediction: Ovulation ~Day ${previewBoundaries.predictedOvulationDay} " +
-                        "(Window Days ${previewBoundaries.ovulatoryRange.first}–${previewBoundaries.ovulatoryRange.last}) · " +
-                        "Follicular Days ${previewBoundaries.follicularRange.first}–${previewBoundaries.follicularRange.last} · " +
-                        "Luteal Days ${previewBoundaries.lutealRange.first}–${previewBoundaries.lutealRange.last}",
+                    text = if (onHormonalBc) {
+                        "Hormonal BC active: Natural ovulation predictions paused · Withdrawal bleed window Days 1–${previewBoundaries.periodDuration}"
+                    } else {
+                        "Dynamic Prediction: Ovulation ~Day ${previewBoundaries.predictedOvulationDay} " +
+                            "(Window Days ${previewBoundaries.ovulatoryRange.first}–${previewBoundaries.ovulatoryRange.last}) · " +
+                            "Follicular Days ${previewBoundaries.follicularRange.first}–${previewBoundaries.follicularRange.last} · " +
+                            "Luteal Days ${previewBoundaries.lutealRange.first}–${previewBoundaries.lutealRange.last}"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.padding(12.dp)
@@ -497,7 +529,7 @@ fun CycleSettingsBottomSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 20.dp),
+                    .padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedButton(
@@ -508,7 +540,16 @@ fun CycleSettingsBottomSheet(
                     Text("Cancel")
                 }
                 Button(
-                    onClick = { onSave(periodStart, cycleLength, lutealLength) },
+                    onClick = {
+                        onSave(
+                            periodStart,
+                            cycleLength,
+                            periodDuration,
+                            lutealLength,
+                            primaryGoal,
+                            onHormonalBc
+                        )
+                    },
                     shape = RoundedCornerShape(50.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -517,6 +558,107 @@ fun CycleSettingsBottomSheet(
                     Text("Save Rhythm")
                 }
             }
+
+            HorizontalDivider(thickness = 0.7.dp, color = hairline)
+
+            AppVersionFooterRow(
+                appVersionName = appVersionName,
+                updateState = updateState,
+                onCheckForUpdates = onCheckForUpdates,
+                onUpdateNow = onUpdateNow,
+                modifier = Modifier.padding(bottom = 16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppVersionFooterRow(
+    appVersionName: String,
+    updateState: UpdateState,
+    onCheckForUpdates: () -> Unit,
+    onUpdateNow: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "CycleWise v$appVersionName",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("app_version_text")
+            )
+
+            TextButton(
+                onClick = onCheckForUpdates,
+                enabled = updateState !is UpdateState.Checking && updateState !is UpdateState.Downloading,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("check_for_updates_button")
+            ) {
+                Text(
+                    text = if (updateState is UpdateState.Checking) "Checking…" else "Check for updates"
+                )
+            }
+        }
+
+        when (updateState) {
+            is UpdateState.UpToDate -> {
+                Text(
+                    text = "You're already on the latest version.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("update_status_uptodate")
+                )
+            }
+
+            is UpdateState.Available -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "A cozy new update is ready",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    TextButton(
+                        onClick = onUpdateNow,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text("Update Now")
+                    }
+                }
+            }
+
+            is UpdateState.Downloading -> {
+                LinearProgressIndicator(
+                    progress = { updateState.progressPercent.coerceIn(0, 100) / 100f },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                )
+            }
+
+            is UpdateState.NeedsInstallPermission -> {
+                TextButton(
+                    onClick = onUpdateNow,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Allow installs to finish updating")
+                }
+            }
+
+            else -> Unit
         }
     }
 }

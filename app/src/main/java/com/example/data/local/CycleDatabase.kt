@@ -5,9 +5,14 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
-@Database(entities = [SymptomLogEntity::class], version = 1, exportSchema = false)
+@Database(
+    entities = [SymptomLogEntity::class, DailySignalEntity::class],
+    version = 2,
+    exportSchema = false
+)
 abstract class CycleDatabase : RoomDatabase() {
     abstract fun symptomLogDao(): SymptomLogDao
+    abstract fun dailySignalDao(): DailySignalDao
 
     companion object {
         @Volatile
@@ -19,7 +24,10 @@ abstract class CycleDatabase : RoomDatabase() {
                     context.applicationContext,
                     CycleDatabase::class.java,
                     "cyclewise_offline.db"
-                ).build().also { INSTANCE = it }
+                )
+                    .fallbackToDestructiveMigration(dropAllTables = false)
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }

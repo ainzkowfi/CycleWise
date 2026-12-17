@@ -21,6 +21,16 @@ data class SymptomLogEntity(
     val createdAtMillis: Long = System.currentTimeMillis()
 )
 
+@Entity(tableName = "daily_signals")
+data class DailySignalEntity(
+    @PrimaryKey val cycleDayKey: String, // e.g. "day_14" or ISO date for deterministic per-day signal storage
+    val dateIso: String,
+    val cycleDay: Int,
+    val bbtCelsius: Double? = null,
+    val cervicalFluidName: String? = null,
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
 @Dao
 interface SymptomLogDao {
     @Query("SELECT * FROM symptom_logs ORDER BY createdAtMillis DESC")
@@ -34,4 +44,16 @@ interface SymptomLogDao {
 
     @Query("DELETE FROM symptom_logs")
     suspend fun clearAll()
+}
+
+@Dao
+interface DailySignalDao {
+    @Query("SELECT * FROM daily_signals ORDER BY cycleDay ASC")
+    fun observeAllSignals(): Flow<List<DailySignalEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSignal(signal: DailySignalEntity)
+
+    @Query("DELETE FROM daily_signals WHERE cycleDayKey = :key")
+    suspend fun deleteSignal(key: String)
 }

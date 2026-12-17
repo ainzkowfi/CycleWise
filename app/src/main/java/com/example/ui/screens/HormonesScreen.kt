@@ -17,20 +17,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,7 +42,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.local.SymptomLogEntity
+import com.example.domain.engine.SymptomHistoryStats
 import com.example.ui.components.HormoneCurveCanvas
+import com.example.ui.components.Symptom30DayChartCard
 import com.example.ui.theme.HormoneEstradiolColor
 import com.example.ui.theme.HormoneFshColor
 import com.example.ui.theme.HormoneLhColor
@@ -53,12 +60,16 @@ fun HormonesScreen(
     uiState: CycleUiState,
     onSelectDay: (Int) -> Unit,
     onToggleHormone: (estrogen: Boolean?, progesterone: Boolean?, lh: Boolean?, fsh: Boolean?) -> Unit,
+    onDeleteLog: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val insight = uiState.dailyInsight ?: return
     val phaseColors = phaseColorsFor(insight.phase.id)
     val visible = uiState.visibleHormones
     val hairline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
+    val summary30Day = remember(uiState.symptomLogs) {
+        SymptomHistoryStats.computeLast30Days(uiState.symptomLogs)
+    }
 
     LazyColumn(
         modifier = modifier
@@ -68,6 +79,7 @@ fun HormonesScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        // 1. First on Chart Page: Last 30 Days Symptom Pattern Chart & Recent Logs
         item {
             Column(
                 modifier = Modifier
@@ -76,12 +88,78 @@ fun HormonesScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = "Dynamic Hormone Curves",
+                    text = "Symptom & Cycle Charts",
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Scaled to your ${insight.cycleLength}-day cycle with ovulation ~Day ${insight.predictedOvulationDay}. Drag across the chart to inspect any day.",
+                    text = "Your 30-day symptom trends and logged history, followed by dynamic hormone curves.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        item {
+            Symptom30DayChartCard(
+                summary = summary30Day,
+                activePhaseId = insight.phase.id,
+                hairline = hairline,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 640.dp)
+            )
+        }
+
+        if (uiState.symptomLogs.isNotEmpty()) {
+            item {
+                Text(
+                    text = "RECENT SYMPTOM LOGS",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 640.dp)
+                        .padding(top = 2.dp)
+                        .testTag("recent_logs_heading")
+                )
+            }
+
+            items(
+                items = uiState.symptomLogs,
+                key = { "chart_log_${it.id}" }
+            ) { log ->
+                ChartSymptomLogHistoryCard(
+                    log = log,
+                    hairline = hairline,
+                    onDelete = { onDeleteLog(log.id) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 640.dp)
+                )
+            }
+        }
+
+        // 2. Dynamic Hormone Curves Section
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 640.dp)
+                    .padding(top = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "Dynamic Hormone Curves",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = if (insight.onHormonalBirthControl) {
+                        "Hormonal birth control suppresses natural ovulation surges and keeps endogenous estradiol, progesterone, LH, and FSH steady. Drag across the chart to inspect any day."
+                    } else {
+                        "Scaled to your ${insight.cycleLength}-day cycle with ovulation ~Day ${insight.predictedOvulationDay}. Drag across the chart to inspect any day."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -110,7 +188,9 @@ fun HormonesScreen(
                         Column {
                             Text(
                                 text = "Day ${insight.cycleDay} · ${insight.phase.name}",
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFeatureSettings = "tnum"
+                                ),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
@@ -160,7 +240,9 @@ fun HormonesScreen(
                         selectedCycleDay = insight.cycleDay,
                         predictedOvulationDay = insight.predictedOvulationDay,
                         visibleHormones = visible,
-                        onSelectCycleDay = onSelectDay
+                        onSelectCycleDay = onSelectDay,
+                        typicalPeriodDuration = insight.periodDuration,
+                        onHormonalBirthControl = insight.onHormonalBirthControl
                     )
 
                     Slider(
@@ -204,7 +286,7 @@ fun HormonesScreen(
                         HormoneReadoutStat(
                             name = "Estradiol (E2)",
                             clinicalValue = "~${insight.clinicalValues.estradiolPgMl} pg/mL",
-                            status = insight.phase.hormones.estrogen,
+                            status = if (insight.onHormonalBirthControl) "Steady suppressed" else insight.phase.hormones.estrogen,
                             normalized = insight.hormoneLevels.estrogen,
                             accent = HormoneEstradiolColor,
                             modifier = Modifier.weight(1f)
@@ -212,7 +294,7 @@ fun HormonesScreen(
                         HormoneReadoutStat(
                             name = "Progesterone (P4)",
                             clinicalValue = "~${insight.clinicalValues.progesteroneNgMl} ng/mL",
-                            status = insight.phase.hormones.progesterone,
+                            status = if (insight.onHormonalBirthControl) "Suppressed (no ovulation)" else insight.phase.hormones.progesterone,
                             normalized = insight.hormoneLevels.progesterone,
                             accent = HormoneProgesteroneColor,
                             modifier = Modifier.weight(1f)
@@ -228,7 +310,7 @@ fun HormonesScreen(
                         HormoneReadoutStat(
                             name = "Luteinizing (LH)",
                             clinicalValue = "~${insight.clinicalValues.lhIuL} IU/L",
-                            status = insight.phase.hormones.lh,
+                            status = if (insight.onHormonalBirthControl) "No LH surge" else insight.phase.hormones.lh,
                             normalized = insight.hormoneLevels.lh,
                             accent = HormoneLhColor,
                             modifier = Modifier.weight(1f)
@@ -236,7 +318,7 @@ fun HormonesScreen(
                         HormoneReadoutStat(
                             name = "Follicle-Stim. (FSH)",
                             clinicalValue = "~${insight.clinicalValues.fshIuL} IU/L",
-                            status = insight.phase.hormones.fsh,
+                            status = if (insight.onHormonalBirthControl) "Suppressed steady" else insight.phase.hormones.fsh,
                             normalized = insight.hormoneLevels.fsh,
                             accent = HormoneFshColor,
                             modifier = Modifier.weight(1f)
@@ -336,7 +418,9 @@ private fun HormoneReadoutStat(
         }
         Text(
             text = clinicalValue,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontFeatureSettings = "tnum"
+            ),
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
         )
@@ -350,5 +434,60 @@ private fun HormoneReadoutStat(
             style = MaterialTheme.typography.labelSmall,
             color = accent
         )
+    }
+}
+
+@Composable
+private fun ChartSymptomLogHistoryCard(
+    log: SymptomLogEntity,
+    hairline: Color,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.8.dp, hairline)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "Day ${log.cycleDay} · ${log.dateIso}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = log.matchedSymptomTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = log.subPhaseLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier.testTag("delete_log_${log.id}")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.DeleteOutline,
+                    contentDescription = "Delete symptom log"
+                )
+            }
+        }
     }
 }
