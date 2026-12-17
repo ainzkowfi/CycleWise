@@ -2,9 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -12,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -71,7 +71,9 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.engine.CycleEngine
 import com.example.domain.model.DailyInsight
+import com.example.ui.components.CycleMotion
 import com.example.ui.components.PhaseProportionBar
+import com.example.ui.components.pressScale
 import com.example.ui.theme.HormoneEstradiolColor
 import com.example.ui.theme.HormoneLhColor
 import com.example.ui.theme.HormoneProgesteroneColor
@@ -192,7 +194,10 @@ fun TodayScreen(
                             ) {
                                 AnimatedContent(
                                     targetState = insight.cycleDay,
-                                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                                    transitionSpec = {
+                                        fadeIn(CycleMotion.snappyTween()) togetherWith
+                                            fadeOut(CycleMotion.quickTween())
+                                    },
                                     label = "cycle_day_transition"
                                 ) { day ->
                                     Text(
@@ -315,10 +320,12 @@ fun TodayScreen(
                 val benchmarkDays = listOf(2, 10, 14, 25).filter { it <= insight.cycleLength }
                 benchmarkDays.forEach { day ->
                     val selected = insight.cycleDay == day
+                    val chipInteraction = remember { MutableInteractionSource() }
                     FilterChip(
                         selected = selected,
                         onClick = { onSelectDay(day) },
                         label = { Text("Day $day") },
+                        interactionSource = chipInteraction,
                         shape = RoundedCornerShape(50.dp),
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = phaseColors.container,
@@ -329,7 +336,9 @@ fun TodayScreen(
                             selected = selected,
                             borderColor = hairline
                         ),
-                        modifier = Modifier.testTag("benchmark_day_$day")
+                        modifier = Modifier
+                            .pressScale(chipInteraction)
+                            .testTag("benchmark_day_$day")
                     )
                 }
 
@@ -445,7 +454,10 @@ private fun DailyInsightCard(
 
             AnimatedContent(
                 targetState = insight.headline to insight.warmSummary,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                transitionSpec = {
+                    fadeIn(CycleMotion.snappyTween()) togetherWith
+                        fadeOut(CycleMotion.quickTween())
+                },
                 label = "daily_insight_copy"
             ) { (headline, summary) ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -510,7 +522,7 @@ private fun AnimatedHormoneBar(
 ) {
     val animatedFraction by animateFloatAsState(
         targetValue = targetValue.coerceIn(0.04f, 1f),
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = CycleMotion.barTween(),
         label = label
     )
 

@@ -1,8 +1,6 @@
 package com.example.ui.components
 
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -26,6 +24,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +42,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -81,22 +83,22 @@ fun HormoneCurveCanvas(
 
     val e2Alpha by animateFloatAsState(
         targetValue = if (visibleHormones.estrogen) 1f else 0f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = CycleMotion.snappyTween(),
         label = "e2_alpha"
     )
     val p4Alpha by animateFloatAsState(
         targetValue = if (visibleHormones.progesterone) 1f else 0f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = CycleMotion.snappyTween(),
         label = "p4_alpha"
     )
     val lhAlpha by animateFloatAsState(
         targetValue = if (visibleHormones.lh) 1f else 0f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = CycleMotion.snappyTween(),
         label = "lh_alpha"
     )
     val fshAlpha by animateFloatAsState(
         targetValue = if (visibleHormones.fsh) 1f else 0f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = CycleMotion.snappyTween(),
         label = "fsh_alpha"
     )
 
@@ -105,7 +107,8 @@ fun HormoneCurveCanvas(
     val activeFraction = ((activePoint.cycleDay - 1).toFloat() / (cycleLength - 1).coerceAtLeast(1).toFloat())
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // Floating Scrub Callout Pill anchored above the active crosshair
+        // Floating Scrub Callout Pill measured dynamically so large font scales never clip
+        var pillWidthPx by remember { mutableIntStateOf(0) }
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
@@ -113,14 +116,21 @@ fun HormoneCurveCanvas(
         ) {
             val density = LocalDensity.current
             val maxWidthPx = with(density) { maxWidth.toPx() }
-            val pillWidthPx = with(density) { 188.dp.toPx() }
             val padPx = with(density) { 14.dp.toPx() }
             val targetCenterPx = padPx + activeFraction * (maxWidthPx - padPx * 2f)
-            val clampedX = (targetCenterPx - pillWidthPx * 0.5f)
-                .coerceIn(0f, (maxWidthPx - pillWidthPx).coerceAtLeast(0f))
+            val measuredPill = pillWidthPx.toFloat().coerceAtLeast(1f)
+            val targetClampedX = (targetCenterPx - measuredPill * 0.5f)
+                .coerceIn(0f, (maxWidthPx - measuredPill).coerceAtLeast(0f))
+            val animatedX by animateFloatAsState(
+                targetValue = targetClampedX,
+                animationSpec = CycleMotion.quickTween(),
+                label = "callout_pill_x"
+            )
 
             Surface(
-                modifier = Modifier.offset { IntOffset(clampedX.roundToInt(), 0) },
+                modifier = Modifier
+                    .onSizeChanged { pillWidthPx = it.width }
+                    .offset { IntOffset(animatedX.roundToInt(), 0) },
                 shape = RoundedCornerShape(50.dp),
                 color = MaterialTheme.colorScheme.onSurface,
                 contentColor = MaterialTheme.colorScheme.surface,
@@ -134,22 +144,26 @@ fun HormoneCurveCanvas(
                     Text(
                         text = "D${activePoint.cycleDay}",
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
                     )
                     Text(
                         text = "E2 ${activePoint.clinical.estradiolPgMl}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                        maxLines = 1
                     )
                     Text(
                         text = "P4 ${activePoint.clinical.progesteroneNgMl}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                        maxLines = 1
                     )
                     Text(
                         text = "LH ${activePoint.clinical.lhIuL}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                        maxLines = 1
                     )
                 }
             }

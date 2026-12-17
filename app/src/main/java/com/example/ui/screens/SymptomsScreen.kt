@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,6 +63,8 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.SymptomLogEntity
 import com.example.domain.engine.SymptomMatcher
 import com.example.domain.model.SymptomMatchResult
+import com.example.ui.components.CycleMotion
+import com.example.ui.components.pressScale
 import com.example.ui.theme.phaseColorsFor
 import com.example.ui.viewmodel.CycleUiState
 import kotlinx.coroutines.delay
@@ -478,17 +481,24 @@ private fun SymptomMatchCard(
                 )
             }
 
+            val logInteraction = remember { MutableInteractionSource() }
             OutlinedButton(
                 onClick = {
                     justLogged = true
                     onLog()
                 },
+                interactionSource = logInteraction,
                 shape = RoundedCornerShape(50.dp),
-                modifier = Modifier.testTag("log_symptom_${match.symptom.id}")
+                modifier = Modifier
+                    .pressScale(logInteraction)
+                    .testTag("log_symptom_${match.symptom.id}")
             ) {
                 AnimatedContent(
                     targetState = justLogged,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    transitionSpec = {
+                        fadeIn(CycleMotion.snappyTween()) togetherWith
+                            fadeOut(CycleMotion.quickTween())
+                    },
                     label = "log_button_state"
                 ) { logged ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
