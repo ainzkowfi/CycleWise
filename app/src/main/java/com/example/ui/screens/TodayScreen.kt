@@ -138,7 +138,7 @@ fun TodayScreen(
             }
         }
 
-        // 1. Editorial Botanical Hero Card with integrated Day Stepper (no On-Device/Offline badge)
+        // 1. Editorial Botanical Hero Card with integrated phase bar + day shortcuts
         item {
             Surface(
                 modifier = Modifier
@@ -313,85 +313,82 @@ fun TodayScreen(
                             boundaries = boundaries,
                             selectedCycleDay = insight.cycleDay
                         )
+
+                        // Day shortcuts for the same phases shown on the bar above.
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (uiState.isInspectingCustomDay) {
+                                AssistChip(
+                                    onClick = onResetToToday,
+                                    label = {
+                                        Text(
+                                            text = "Today (D${uiState.todayCycleDay})",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.Restore,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(50.dp),
+                                    modifier = Modifier.testTag("reset_today_chip")
+                                )
+                            }
+
+                            val benchmarkDays = listOf(2, 10, 14, 25).filter { it <= insight.cycleLength }
+                            benchmarkDays.forEach { day ->
+                                val selected = insight.cycleDay == day
+                                val chipInteraction = remember { MutableInteractionSource() }
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { onSelectDay(day) },
+                                    label = {
+                                        Text(
+                                            text = "Day $day",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
+                                        )
+                                    },
+                                    interactionSource = chipInteraction,
+                                    shape = RoundedCornerShape(50.dp),
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = phaseColors.container,
+                                        selectedLabelColor = phaseColors.onContainer
+                                    ),
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = selected,
+                                        borderColor = hairline
+                                    ),
+                                    modifier = Modifier
+                                        .pressScale(chipInteraction)
+                                        .testTag("benchmark_day_$day")
+                                )
+                            }
+
+                            TextButton(
+                                onClick = onOpenSettings,
+                                modifier = Modifier.testTag("adjust_cycle_button")
+                            ) {
+                                Text(
+                                    text = "${insight.cycleLength}d / ${insight.lutealLength}d",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
 
-        // 2. Clean Horizontal Benchmark Strip
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 640.dp)
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (uiState.isInspectingCustomDay) {
-                    AssistChip(
-                        onClick = onResetToToday,
-                        label = {
-                            Text(
-                                text = "Today (D${uiState.todayCycleDay})",
-                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Filled.Restore,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        shape = RoundedCornerShape(50.dp),
-                        modifier = Modifier.testTag("reset_today_chip")
-                    )
-                }
-
-                val benchmarkDays = listOf(2, 10, 14, 25).filter { it <= insight.cycleLength }
-                benchmarkDays.forEach { day ->
-                    val selected = insight.cycleDay == day
-                    val chipInteraction = remember { MutableInteractionSource() }
-                    FilterChip(
-                        selected = selected,
-                        onClick = { onSelectDay(day) },
-                        label = {
-                            Text(
-                                text = "Day $day",
-                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
-                            )
-                        },
-                        interactionSource = chipInteraction,
-                        shape = RoundedCornerShape(50.dp),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = phaseColors.container,
-                            selectedLabelColor = phaseColors.onContainer
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = selected,
-                            borderColor = hairline
-                        ),
-                        modifier = Modifier
-                            .pressScale(chipInteraction)
-                            .testTag("benchmark_day_$day")
-                    )
-                }
-
-                TextButton(
-                    onClick = onOpenSettings,
-                    modifier = Modifier.testTag("adjust_cycle_button")
-                ) {
-                    Text(
-                        text = "${insight.cycleLength}d / ${insight.lutealLength}d",
-                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
-                    )
-                }
-            }
-        }
-
-        // 3. Daily Insight & Infos Card (prioritized at top before chart)
+        // 2. Daily Insight & Infos Card (prioritized at top before chart)
         item {
             DailyInsightCard(
                 insight = insight,
@@ -403,7 +400,7 @@ fun TodayScreen(
             )
         }
 
-        // 4. Active Phase Advices (placed directly above optional Smart Signals)
+        // 3. Active Phase Advices (placed directly above optional Smart Signals)
         item {
             ActivePhaseAdviceCard(
                 insight = insight,
@@ -414,7 +411,7 @@ fun TodayScreen(
             )
         }
 
-        // 5. Expected Bodily Reactions & Quick Symptom Check Card
+        // 4. Expected Bodily Reactions & Quick Symptom Check Card
         item {
             ExpectedReactionsCard(
                 insight = insight,
@@ -426,7 +423,7 @@ fun TodayScreen(
             )
         }
 
-        // 6. Physiology Snapshot Card
+        // 5. Physiology Snapshot Card
         item {
             PhysiologySnapshotCard(
                 insight = insight,
@@ -437,7 +434,7 @@ fun TodayScreen(
             )
         }
 
-        // 7. Optional Smart Signals Card (BBT, Cervical Fluid, Birth Control Toggle)
+        // 6. Optional Smart Signals Card (BBT, Cervical Fluid, Birth Control Toggle)
         item {
             SmartSignalsCard(
                 insight = insight,
