@@ -54,6 +54,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,6 +95,8 @@ import androidx.compose.ui.unit.sp
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CycleWiseApp(
+    launchDestination: AppDestination? = null,
+    onLaunchDestinationHandled: () -> Unit = {},
     viewModel: CycleViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -101,6 +104,13 @@ fun CycleWiseApp(
     var currentDestination by rememberSaveable { mutableStateOf(AppDestination.TODAY) }
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect(launchDestination) {
+        if (launchDestination != null) {
+            currentDestination = launchDestination
+            onLaunchDestinationHandled()
+        }
+    }
 
     val unknownSourcesLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -158,7 +168,7 @@ fun CycleWiseApp(
                             text = stringResource(R.string.app_name),
                             style = MaterialTheme.typography.headlineMedium.copy(
                                 fontFamily = NewsreaderFontFamily,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 fontSize = 23.sp,
                                 letterSpacing = (-0.02).em
                             ),
@@ -273,6 +283,7 @@ fun CycleWiseApp(
                                 uiState = uiState,
                                 onOpenSettings = viewModel::openSettings,
                                 onCheckForUpdates = { viewModel.checkForUpdates(isManual = true) },
+                                onToggleDailyReminder = viewModel::setDailyReminderEnabled,
                                 onUpdateNow = {
                                     viewModel.startUpdateDownload { settingsIntent ->
                                         unknownSourcesLauncher.launch(settingsIntent)
@@ -375,7 +386,7 @@ private fun EvenlySpacedBottomBar(
                             text = dest.label,
                             style = MaterialTheme.typography.labelMedium,
                             color = if (selected) activeAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                             maxLines = 1
                         )
                     }

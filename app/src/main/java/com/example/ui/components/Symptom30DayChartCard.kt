@@ -65,7 +65,7 @@ fun Symptom30DayChartCard(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "LAST 30 DAYS · SYMPTOM PATTERN",
+                        text = "Last 30 days · Symptom pattern",
                         style = MaterialTheme.typography.labelSmall,
                         color = activePhaseColors.accent
                     )
@@ -176,7 +176,7 @@ fun Symptom30DayChartCard(
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "TOP LOGGED SYMPTOMS (30D)",
+                        text = "Top logged symptoms (30d)",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Thermostat
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.DirectionsRun
 import androidx.compose.material.icons.outlined.Opacity
 import androidx.compose.material.icons.outlined.Restaurant
@@ -257,17 +256,11 @@ fun TodayScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.AutoAwesome,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(14.dp),
-                                                tint = phaseColors.onContainer
-                                            )
                                             Text(
                                                 text = "Fertile Window",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = phaseColors.onContainer,
-                                                fontWeight = FontWeight.SemiBold
+                                                fontWeight = FontWeight.Bold
                                             )
                                         }
                                     }
@@ -419,23 +412,6 @@ private fun DailyInsightCard(
             modifier = Modifier.padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "DAILY INSIGHT",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = phaseColors.accent
-                )
-                Text(
-                    text = "Days ${insight.phaseDayRange.first}–${insight.phaseDayRange.last}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
             AnimatedContent(
                 targetState = insight.headline to insight.warmSummary,
                 transitionSpec = {
@@ -454,6 +430,11 @@ private fun DailyInsightCard(
                         text = summary,
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Days ${insight.phaseDayRange.first}–${insight.phaseDayRange.last}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -584,7 +565,7 @@ private fun PhysiologySnapshotCard(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "PHYSIOLOGY & NEUROCHEMISTRY",
+                text = "Physiology & neurochemistry",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.secondary
             )
@@ -685,7 +666,7 @@ private fun ExpectedReactionsCard(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "WHAT YOUR BODY MAY BE DOING",
+                text = "What your body may be doing",
                 style = MaterialTheme.typography.labelSmall,
                 color = phaseColors.accent
             )
@@ -747,7 +728,7 @@ private fun ActivePhaseAdviceCard(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "ACTIVE ADVICE · ${insight.phase.name.uppercase()}",
+                text = "Active advice · ${insight.phase.name}",
                 style = MaterialTheme.typography.labelSmall,
                 color = phaseColors.accent
             )

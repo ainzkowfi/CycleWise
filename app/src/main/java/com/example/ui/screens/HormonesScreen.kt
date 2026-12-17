@@ -114,7 +114,7 @@ fun HormonesScreen(
         if (uiState.symptomLogs.isNotEmpty()) {
             item {
                 Text(
-                    text = "RECENT SYMPTOM LOGS",
+                    text = "Recent symptom logs",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
@@ -465,7 +465,7 @@ private fun ChartSymptomLogHistoryCard(
                     text = "Day ${log.cycleDay} · ${log.dateIso}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = log.matchedSymptomTitle,

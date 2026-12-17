@@ -10,22 +10,17 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 
 val NewsreaderFontFamily = FontFamily(
-    Font(R.font.newsreader, FontWeight.Normal),
-    Font(R.font.newsreader, FontWeight.Medium),
-    Font(R.font.newsreader, FontWeight.SemiBold),
-    Font(R.font.newsreader, FontWeight.Bold)
+    Font(R.font.newsreader, FontWeight.Normal)
 )
 
 val InterFontFamily = FontFamily(
-    Font(R.font.inter, FontWeight.Normal),
-    Font(R.font.inter, FontWeight.Medium),
-    Font(R.font.inter, FontWeight.SemiBold)
+    Font(R.font.inter, FontWeight.Normal)
 )
 
 val CycleWiseTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = NewsreaderFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 48.sp,
         lineHeight = 54.sp,
         letterSpacing = (-0.02).em,
@@ -33,7 +28,7 @@ val CycleWiseTypography = Typography(
     ),
     displayMedium = TextStyle(
         fontFamily = NewsreaderFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 40.sp,
         lineHeight = 46.sp,
         letterSpacing = (-0.02).em,
@@ -41,7 +36,7 @@ val CycleWiseTypography = Typography(
     ),
     displaySmall = TextStyle(
         fontFamily = NewsreaderFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 36.sp,
         lineHeight = 42.sp,
         letterSpacing = (-0.02).em,
@@ -49,42 +44,42 @@ val CycleWiseTypography = Typography(
     ),
     headlineLarge = TextStyle(
         fontFamily = NewsreaderFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 30.sp,
         lineHeight = 36.sp,
         letterSpacing = (-0.02).em
     ),
     headlineMedium = TextStyle(
         fontFamily = NewsreaderFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 26.sp,
         lineHeight = 32.sp,
         letterSpacing = (-0.02).em
     ),
     headlineSmall = TextStyle(
         fontFamily = InterFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 21.sp,
         lineHeight = 27.sp,
         letterSpacing = (-0.02).em
     ),
     titleLarge = TextStyle(
         fontFamily = InterFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 19.sp,
         lineHeight = 25.sp,
         letterSpacing = (-0.015).em
     ),
     titleMedium = TextStyle(
         fontFamily = InterFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 16.sp,
         lineHeight = 22.sp,
         letterSpacing = (-0.01).em
     ),
     titleSmall = TextStyle(
         fontFamily = InterFontFamily,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 20.sp,
         letterSpacing = 0.sp
@@ -112,21 +107,21 @@ val CycleWiseTypography = Typography(
     ),
     labelLarge = TextStyle(
         fontFamily = InterFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 14.sp,
         lineHeight = 20.sp,
         letterSpacing = 0.sp
     ),
     labelMedium = TextStyle(
         fontFamily = InterFontFamily,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
         lineHeight = 16.sp,
         letterSpacing = 0.01.em
     ),
     labelSmall = TextStyle(
         fontFamily = InterFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 11.sp,
         lineHeight = 16.sp,
         letterSpacing = 0.04.em,

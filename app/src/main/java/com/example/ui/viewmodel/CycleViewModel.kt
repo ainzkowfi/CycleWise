@@ -7,8 +7,10 @@ import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
 import com.example.data.local.CycleDatabase
 import com.example.data.local.CyclePreferencesRepository
+import com.example.data.local.DailyReminderSettings
 import com.example.data.local.DailySignalEntity
 import com.example.data.local.SymptomLogEntity
+import com.example.data.reminder.DailyReminderScheduler
 import com.example.data.repository.CycleRepository
 import com.example.data.update.ApkUpdateManager
 import com.example.data.update.AppReleaseInfo
@@ -76,7 +78,8 @@ data class CycleUiState(
     val dailySignals: List<DailySignalEntity> = emptyList(),
     val showSettingsSheet: Boolean = false,
     val appVersionName: String = BuildConfig.VERSION_NAME,
-    val updateState: UpdateState = UpdateState.Idle
+    val updateState: UpdateState = UpdateState.Idle,
+    val dailyReminder: DailyReminderSettings = DailyReminderSettings()
 )
 
 class CycleViewModel(application: Application) : AndroidViewModel(application) {
@@ -116,9 +119,10 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
 
     private val metaStateFlow = combine(
         showSettingsFlow,
-        updateStateFlow
-    ) { showSettings, updateState ->
-        showSettings to updateState
+        updateStateFlow,
+        repository.dailyReminderFlow
+    ) { showSettings, updateState, reminder ->
+        Triple(showSettings, updateState, reminder)
     }
 
     val uiState: StateFlow<CycleUiState> = combine(
@@ -128,7 +132,7 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
         interactionStateFlow,
         metaStateFlow
     ) { config, logs, signals, interaction, meta ->
-        val (showSettings, updateState) = meta
+        val (showSettings, updateState, reminder) = meta
         val today = SimpleDate.today()
         val todayInsight = repository.calculateInsightForDate(config, today, signals)
         val activeDay = (interaction.dayOverride ?: todayInsight.cycleDay)
@@ -156,7 +160,8 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
             dailySignals = signals,
             showSettingsSheet = showSettings,
             appVersionName = BuildConfig.VERSION_NAME,
-            updateState = updateState
+            updateState = updateState,
+            dailyReminder = reminder
         )
     }.stateIn(
         scope = viewModelScope,
@@ -226,6 +231,19 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleHormonalBirthControl(enabled: Boolean) {
         viewModelScope.launch {
             repository.setHormonalBirthControl(enabled)
+        }
+    }
+
+    fun setDailyReminderEnabled(enabled: Boolean) {
+        val appContext = getApplication<Application>()
+        val reminder = uiState.value.dailyReminder
+        viewModelScope.launch {
+            repository.setDailyReminder(enabled, reminder.hour, reminder.minute)
+            if (enabled) {
+                DailyReminderScheduler.schedule(appContext, reminder.hour, reminder.minute)
+            } else {
+                DailyReminderScheduler.cancel(appContext)
+            }
         }
     }
 

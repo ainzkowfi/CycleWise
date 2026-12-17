@@ -68,12 +68,12 @@ fun SmartSignalsCard(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "OPTIONAL SMART SIGNALS · DEEPER ACCURACY",
+                    text = "Optional smart signals",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.secondary
                 )
                 Text(
-                    text = "Log extra cues whenever you want—none are required on Day 1.",
+                    text = "Log extra cues whenever you want. None are required on Day 1.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -135,7 +135,7 @@ fun SmartSignalsCard(
                         Text(
                             text = currentBbt?.let { String.format("%.1f°C", it) } ?: "Not logged",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.testTag("bbt_value_text")
                         )
@@ -193,7 +193,7 @@ fun SmartSignalsCard(
                                 tint = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                             Text(
-                                text = "Thermal shift (+0.3°C+) detected — confirms ovulation occurred.",
+                                text = "Thermal shift (+0.3°C+) detected. This confirms ovulation occurred.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )

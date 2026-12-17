@@ -316,7 +316,7 @@ fun OnboardingScreen(
                                     text = "$cycleLength days",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                             Text(
@@ -350,7 +350,7 @@ fun OnboardingScreen(
                                     text = "$periodDuration days",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.secondary,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                             Text(
@@ -545,7 +545,7 @@ private fun InlineMonthCalendar(
             Text(
                 text = firstOfMonth.monthDisplayTitle(),
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             IconButton(

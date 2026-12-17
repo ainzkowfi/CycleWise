@@ -356,7 +356,7 @@ fun HormoneCurveCanvas(
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = if (onHormonalBirthControl) MaterialTheme.colorScheme.secondary else ovulatoryColors.accent,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Bold
             )
             Text(
                 text = "Day $cycleLength",

@@ -119,9 +119,8 @@ object SymptomMatcher {
     /**
      * Returns clear, empathetic guidance when a searched symptom is not part of normal menstruation.
      */
-    fun nonMenstrualNoticeFor(query: String): NonMenstrualSymptomNotice {
+    fun nonMenstrualNoticeFor(query: String): NonMenstrualSymptomNotice? {
         val normalized = query.trim().lowercase()
-        val displayQuery = query.trim()
 
         return when {
             vomitingTerms.any { normalized.contains(it) } -> NonMenstrualSymptomNotice(
@@ -134,11 +133,7 @@ object SymptomMatcher {
                 explanation = "A noticeable fever or chills is not part of normal menstruation and can point to an infection or another illness happening at the same time as your cycle.",
                 careAdvice = "Stay hydrated, monitor your temperature, and reach out to a healthcare provider—especially if you also have unusual discharge, heavy bleeding, or severe pain."
             )
-            else -> NonMenstrualSymptomNotice(
-                headline = "\"$displayQuery\" is not part of menstruation",
-                explanation = "\"$displayQuery\" is not part of normal menstruation or typical menstrual cycle shifts in our physiology guide.",
-                careAdvice = "Because this isn't an expected period symptom, pay close attention to how you feel and check in with a doctor or nurse if it feels sudden, severe, or keeps happening."
-            )
+            else -> null
         }
     }
 

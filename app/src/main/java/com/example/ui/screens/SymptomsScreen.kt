@@ -125,11 +125,6 @@ fun SymptomsScreen(
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground
                 )
-                Text(
-                    text = "Day ${insight.cycleDay} (${insight.phase.name}). Active symptoms are open below; tap other phases to browse or log symptoms.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
 
@@ -207,87 +202,90 @@ fun SymptomsScreen(
         // Clear guidance when a searched symptom is NOT part of normal menstruation (e.g., vomiting)
         if (uiState.symptomMatches.isEmpty() && uiState.symptomQuery.isNotBlank()) {
             val notice = SymptomMatcher.nonMenstrualNoticeFor(uiState.symptomQuery)
-            item {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 640.dp)
-                        .testTag("not_menstrual_symptom_card"),
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.42f),
-                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+            if (notice != null) {
+                item {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 640.dp)
+                            .testTag("not_menstrual_symptom_card"),
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.42f),
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Info,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                                Text(
+                                    text = "Not part of menstruation",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+
+                            Text(
+                                text = notice.headline,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+
+                            Text(
+                                text = notice.explanation,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+
+                            HorizontalDivider(thickness = 0.7.dp, color = hairline)
+
+                            Text(
+                                text = notice.careAdvice,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            } else {
+                // Softer general note when the guide has no specific guidance for the search.
+                item {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 640.dp)
+                            .testTag("general_not_menstrual_notice"),
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        border = BorderStroke(0.8.dp, hairline)
                     ) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Info,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error
+                                modifier = Modifier
+                                    .padding(top = 2.dp)
+                                    .size(22.dp),
+                                tint = phaseColors.accent
                             )
                             Text(
-                                text = "NOT PART OF MENSTRUATION",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error
+                                text = "Not everything you feel is caused by your cycle. If \"${uiState.symptomQuery.trim()}\" feels sudden, severe, or not part of menstruation as you know it, trust your body and check with a doctor.",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-
-                        Text(
-                            text = notice.headline,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-
-                        Text(
-                            text = notice.explanation,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-
-                        HorizontalDivider(thickness = 0.7.dp, color = hairline)
-
-                        Text(
-                            text = notice.careAdvice,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        } else if (uiState.symptomQuery.isNotBlank()) {
-            item {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 640.dp)
-                        .testTag("general_not_menstrual_notice"),
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    border = BorderStroke(0.8.dp, hairline)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Info,
-                            contentDescription = null,
-                            modifier = Modifier
-                                .padding(top = 2.dp)
-                                .size(16.dp),
-                            tint = phaseColors.accent
-                        )
-                        Text(
-                            text = "Not everything you feel is caused by your cycle—if \"${uiState.symptomQuery.trim()}\" feels sudden, severe, or not part of menstruation as you know it, trust your body and check with a doctor.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
             }
@@ -296,7 +294,7 @@ fun SymptomsScreen(
         // Accordion 1: Active Phase Symptoms (Expanded by default)
         if (activeMatches.isNotEmpty()) {
             item {
-                SymptomAccordionHeader(
+                SymptomAccordion(
                     title = "Active in ${insight.phase.name}",
                     subtitle = "Common during your current phase",
                     count = activeMatches.size,
@@ -308,22 +306,19 @@ fun SymptomsScreen(
                         .fillMaxWidth()
                         .widthIn(max = 640.dp)
                         .testTag("active_symptoms_accordion_header")
-                )
-            }
-
-            if (activeExpanded) {
-                items(
-                    items = activeMatches,
-                    key = { "active_${it.symptom.id}" }
-                ) { match ->
-                    SymptomMatchCard(
-                        match = match,
-                        hairline = hairline,
-                        onLog = { onLogSymptom(match) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 640.dp)
-                    )
+                ) {
+                    activeMatches.forEachIndexed { index, match ->
+                        if (index > 0) {
+                            HorizontalDivider(thickness = 0.7.dp, color = hairline)
+                        }
+                        SymptomMatchCard(
+                            match = match,
+                            hairline = hairline,
+                            onLog = { onLogSymptom(match) },
+                            nested = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
             }
         }
@@ -331,7 +326,7 @@ fun SymptomsScreen(
         // Accordion 2: Other Cycle Phases (Collapsed by default so logs & chart stay easy to reach)
         if (otherMatches.isNotEmpty()) {
             item {
-                SymptomAccordionHeader(
+                SymptomAccordion(
                     title = "Other Cycle Phases",
                     subtitle = "Cross-phase symptom guides",
                     count = otherMatches.size,
@@ -343,22 +338,19 @@ fun SymptomsScreen(
                         .fillMaxWidth()
                         .widthIn(max = 640.dp)
                         .testTag("other_symptoms_accordion_header")
-                )
-            }
-
-            if (otherExpanded) {
-                items(
-                    items = otherMatches,
-                    key = { "other_${it.symptom.id}" }
-                ) { match ->
-                    SymptomMatchCard(
-                        match = match,
-                        hairline = hairline,
-                        onLog = { onLogSymptom(match) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 640.dp)
-                    )
+                ) {
+                    otherMatches.forEachIndexed { index, match ->
+                        if (index > 0) {
+                            HorizontalDivider(thickness = 0.7.dp, color = hairline)
+                        }
+                        SymptomMatchCard(
+                            match = match,
+                            hairline = hairline,
+                            onLog = { onLogSymptom(match) },
+                            nested = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
             }
         }
@@ -368,7 +360,7 @@ fun SymptomsScreen(
 }
 
 @Composable
-private fun SymptomAccordionHeader(
+private fun SymptomAccordion(
     title: String,
     subtitle: String,
     count: Int,
@@ -376,75 +368,83 @@ private fun SymptomAccordionHeader(
     accentColor: Color,
     hairline: Color,
     onToggle: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
 
     Surface(
-        modifier = modifier
-            .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(
-                interactionSource = interaction,
-                indication = ripple(bounded = true),
-                onClick = onToggle
-            ),
+        modifier = modifier,
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(0.8.dp, hairline)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Column {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(9.dp)
-                        .clip(CircleShape)
-                        .background(accentColor)
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = ripple(bounded = true),
+                        onClick = onToggle
                     )
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(accentColor)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(50.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                    ) {
+                        Text(
+                            text = "$count",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                    Icon(
+                        imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(50.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-                ) {
-                    Text(
-                        text = "$count",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                    )
+            AnimatedVisibility(visible = expanded) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    content()
                 }
-                Icon(
-                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    contentDescription = if (expanded) "Collapse $title" else "Expand $title",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     }
@@ -455,6 +455,7 @@ private fun SymptomMatchCard(
     match: SymptomMatchResult,
     hairline: Color,
     onLog: () -> Unit,
+    nested: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val phaseColors = phaseColorsFor(match.currentPhaseId)
@@ -469,12 +470,12 @@ private fun SymptomMatchCard(
 
     Surface(
         modifier = modifier.testTag("symptom_card_${match.symptom.id}"),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.8.dp, hairline)
+        shape = if (nested) RoundedCornerShape(0.dp) else MaterialTheme.shapes.medium,
+        color = if (nested) Color.Transparent else MaterialTheme.colorScheme.surface,
+        border = if (nested) null else BorderStroke(0.8.dp, hairline)
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
+            modifier = if (nested) Modifier.padding(vertical = 12.dp) else Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -503,7 +504,7 @@ private fun SymptomMatchCard(
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = if (match.matchedInCurrentPhase) phaseColors.accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Bold
                     )
                 }
 
@@ -530,7 +531,7 @@ private fun SymptomMatchCard(
 
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
-                    text = "WHY IT HAPPENS",
+                    text = "Why it happens",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.secondary
                 )

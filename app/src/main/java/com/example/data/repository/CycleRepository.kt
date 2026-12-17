@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import com.example.data.local.CyclePreferencesRepository
+import com.example.data.local.DailyReminderSettings
 import com.example.data.local.DailySignalDao
 import com.example.data.local.DailySignalEntity
 import com.example.data.local.SymptomLogDao
@@ -22,6 +23,7 @@ class CycleRepository(
     private val dailySignalDao: DailySignalDao
 ) {
     val configurationFlow: Flow<CycleConfiguration> = prefsRepo.configurationFlow
+    val dailyReminderFlow: Flow<DailyReminderSettings> = prefsRepo.dailyReminderFlow
     val symptomLogsFlow: Flow<List<SymptomLogEntity>> = symptomLogDao.observeAllLogs()
     val dailySignalsFlow: Flow<List<DailySignalEntity>> = dailySignalDao.observeAllSignals()
 
@@ -51,6 +53,10 @@ class CycleRepository(
 
     suspend fun setOnboardingComplete(completed: Boolean) {
         prefsRepo.setOnboardingComplete(completed)
+    }
+
+    suspend fun setDailyReminder(enabled: Boolean, hour: Int, minute: Int) {
+        prefsRepo.setDailyReminder(enabled = enabled, hour = hour, minute = minute)
     }
 
     fun calculateInsightForDate(

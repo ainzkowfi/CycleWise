@@ -17,6 +17,12 @@ import kotlinx.coroutines.flow.map
 
 private val Context.cycleDataStore: DataStore<Preferences> by preferencesDataStore(name = "cyclewise_prefs")
 
+data class DailyReminderSettings(
+    val enabled: Boolean = false,
+    val hour: Int = 9,
+    val minute: Int = 0
+)
+
 class CyclePreferencesRepository(private val context: Context) {
 
     private object Keys {
@@ -27,6 +33,9 @@ class CyclePreferencesRepository(private val context: Context) {
         val PRIMARY_GOAL = stringPreferencesKey("primary_goal")
         val ON_HORMONAL_BC = booleanPreferencesKey("on_hormonal_bc")
         val HAS_COMPLETED_ONBOARDING = booleanPreferencesKey("has_completed_onboarding")
+        val DAILY_REMINDER_ENABLED = booleanPreferencesKey("daily_reminder_enabled")
+        val DAILY_REMINDER_HOUR = intPreferencesKey("daily_reminder_hour")
+        val DAILY_REMINDER_MINUTE = intPreferencesKey("daily_reminder_minute")
     }
 
     private val defaultLastPeriodStart: SimpleDate
@@ -98,6 +107,22 @@ class CyclePreferencesRepository(private val context: Context) {
     suspend fun setOnboardingComplete(completed: Boolean) {
         context.cycleDataStore.edit { prefs ->
             prefs[Keys.HAS_COMPLETED_ONBOARDING] = completed
+        }
+    }
+
+    val dailyReminderFlow: Flow<DailyReminderSettings> = context.cycleDataStore.data.map { prefs ->
+        DailyReminderSettings(
+            enabled = prefs[Keys.DAILY_REMINDER_ENABLED] ?: false,
+            hour = (prefs[Keys.DAILY_REMINDER_HOUR] ?: 9).coerceIn(0, 23),
+            minute = (prefs[Keys.DAILY_REMINDER_MINUTE] ?: 0).coerceIn(0, 59)
+        )
+    }
+
+    suspend fun setDailyReminder(enabled: Boolean, hour: Int = 9, minute: Int = 0) {
+        context.cycleDataStore.edit { prefs ->
+            prefs[Keys.DAILY_REMINDER_ENABLED] = enabled
+            prefs[Keys.DAILY_REMINDER_HOUR] = hour.coerceIn(0, 23)
+            prefs[Keys.DAILY_REMINDER_MINUTE] = minute.coerceIn(0, 59)
         }
     }
 }
