@@ -238,9 +238,6 @@ fun CycleWiseApp(
                         when (destination) {
                             AppDestination.TODAY -> TodayScreen(
                                 uiState = uiState,
-                                onSelectDay = viewModel::selectCycleDay,
-                                onStepDay = viewModel::stepCycleDay,
-                                onResetToToday = viewModel::resetToToday,
                                 onNavigateToHormones = { currentDestination = AppDestination.HORMONES },
                                 onNavigateToSymptoms = { query ->
                                     if (!query.isNullOrBlank()) {
@@ -248,7 +245,6 @@ fun CycleWiseApp(
                                     }
                                     currentDestination = AppDestination.SYMPTOMS
                                 },
-                                onOpenSettings = viewModel::openSettings,
                                 onLogBbt = viewModel::logDailyBbt,
                                 onLogCervicalFluid = viewModel::logCervicalFluid,
                                 onToggleHormonalBc = viewModel::toggleHormonalBirthControl,

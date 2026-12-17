@@ -9,8 +9,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -36,16 +33,12 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Psychology
-import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.DirectionsRun
 import androidx.compose.material.icons.outlined.Opacity
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.VerifiedUser
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,7 +48,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -77,7 +69,6 @@ import com.example.ui.components.CozyUpdateCard
 import com.example.ui.components.CycleMotion
 import com.example.ui.components.PhaseProportionBar
 import com.example.ui.components.SmartSignalsCard
-import com.example.ui.components.pressScale
 import com.example.ui.theme.HormoneEstradiolColor
 import com.example.ui.theme.HormoneLhColor
 import com.example.ui.theme.HormoneProgesteroneColor
@@ -89,12 +80,8 @@ import com.example.ui.viewmodel.UpdateState
 @Composable
 fun TodayScreen(
     uiState: CycleUiState,
-    onSelectDay: (Int) -> Unit,
-    onStepDay: (Int) -> Unit,
-    onResetToToday: () -> Unit,
     onNavigateToHormones: () -> Unit,
     onNavigateToSymptoms: (String?) -> Unit,
-    onOpenSettings: () -> Unit,
     onLogBbt: (Double?) -> Unit,
     onLogCervicalFluid: (CervicalFluidType?) -> Unit,
     onToggleHormonalBc: (Boolean) -> Unit,
@@ -313,76 +300,6 @@ fun TodayScreen(
                             boundaries = boundaries,
                             selectedCycleDay = insight.cycleDay
                         )
-
-                        // Day shortcuts for the same phases shown on the bar above.
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (uiState.isInspectingCustomDay) {
-                                AssistChip(
-                                    onClick = onResetToToday,
-                                    label = {
-                                        Text(
-                                            text = "Today (D${uiState.todayCycleDay})",
-                                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Filled.Restore,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    },
-                                    shape = RoundedCornerShape(50.dp),
-                                    modifier = Modifier.testTag("reset_today_chip")
-                                )
-                            }
-
-                            val benchmarkDays = listOf(2, 10, 14, 25).filter { it <= insight.cycleLength }
-                            benchmarkDays.forEach { day ->
-                                val selected = insight.cycleDay == day
-                                val chipInteraction = remember { MutableInteractionSource() }
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = { onSelectDay(day) },
-                                    label = {
-                                        Text(
-                                            text = "Day $day",
-                                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
-                                        )
-                                    },
-                                    interactionSource = chipInteraction,
-                                    shape = RoundedCornerShape(50.dp),
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = phaseColors.container,
-                                        selectedLabelColor = phaseColors.onContainer
-                                    ),
-                                    border = FilterChipDefaults.filterChipBorder(
-                                        enabled = true,
-                                        selected = selected,
-                                        borderColor = hairline
-                                    ),
-                                    modifier = Modifier
-                                        .pressScale(chipInteraction)
-                                        .testTag("benchmark_day_$day")
-                                )
-                            }
-
-                            TextButton(
-                                onClick = onOpenSettings,
-                                modifier = Modifier.testTag("adjust_cycle_button")
-                            ) {
-                                Text(
-                                    text = "${insight.cycleLength}d / ${insight.lutealLength}d",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
-                                )
-                            }
-                        }
                     }
                 }
             }
