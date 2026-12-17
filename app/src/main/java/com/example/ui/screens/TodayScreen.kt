@@ -32,8 +32,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
@@ -232,42 +230,18 @@ fun TodayScreen(
                                 )
                             }
 
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(
-                                    onClick = { onStepDay(-1) },
-                                    modifier = Modifier.testTag("prev_day_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                        contentDescription = "Previous cycle day"
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { onStepDay(1) },
-                                    modifier = Modifier.testTag("next_day_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = "Next cycle day"
-                                    )
-                                }
-                            }
                         }
 
-                        val warmPhrase = PhysiologyKnowledgeBase.warmHeroPhrase(
-                            subPhaseId = insight.subPhaseId,
-                            cycleDay = insight.cycleDay,
-                            periodDuration = insight.periodDuration,
-                            onHormonalBirthControl = insight.onHormonalBirthControl
-                        )
                         val daysLabel = if (insight.daysUntilNextPeriod == 1) {
                             "1 day until next period"
                         } else {
                             "${insight.daysUntilNextPeriod} days until next period"
                         }
 
+                        // No warm phrase here: the Daily Insight headline
+                        // directly below already carries that beat.
                         Text(
-                            text = "$warmPhrase • $daysLabel",
+                            text = daysLabel,
                             style = MaterialTheme.typography.titleSmall.copy(
                                 fontFeatureSettings = "tnum"
                             ),
@@ -581,11 +555,6 @@ private fun DailyInsightCard(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Text(
-                        text = "FOCUS · ${insight.primaryGoal.badgeLabel.uppercase()}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = phaseColors.accent
-                    )
                     Text(
                         text = insight.goalFocusNote,
                         style = MaterialTheme.typography.bodySmall,

@@ -345,7 +345,7 @@ object PhysiologyKnowledgeBase {
         SubPhaseId.FOLLICULAR_LATE ->
             "Now on Day $cycleDay, estradiol is rising steeply as your body builds toward ovulation around Day $predictedOvulationDay. Skin hydration, physical stamina, and social ease tend to feel noticeably brighter."
         SubPhaseId.OVULATORY_PEAK ->
-            "You're in your 3-day Ovulatory Window around Day $predictedOvulationDay. A sharp LH surge alongside peak estradiol and testosterone often brings peak outward energy, confidence, and fertile cervical fluid."
+            "You're in your 3-day Ovulatory Window around Day $predictedOvulationDay. A sharp LH surge alongside peak estradiol and testosterone often brings outward energy, confidence, and fertile cervical fluid."
         SubPhaseId.LUTEAL_EARLY ->
             "Post-ovulation on Day $cycleDay, progesterone takes the lead—raising your basal body temperature and activating calming GABA pathways. Digestion slows slightly and resting metabolism climbs, so steady, satisfying meals feel extra grounding."
         SubPhaseId.LUTEAL_LATE_PMS ->
@@ -440,7 +440,7 @@ object PhysiologyKnowledgeBase {
             CycleGoal.UNDERSTANDING_BODY -> when (phase) {
                 PhaseId.MENSTRUAL -> "Whole-Body Cue: Estrogen and progesterone sit at baseline while your uterus sheds—rest supports healthy renewal."
                 PhaseId.FOLLICULAR -> "Whole-Body Cue: Climbing estradiol supports collagen, cervical gland prep, and brighter neural energy."
-                PhaseId.OVULATORY -> "Whole-Body Cue: Peak estradiol and the LH surge trigger follicle release; fertile fluid protects sperm."
+                PhaseId.OVULATORY -> "Whole-Body Cue: The released egg survives about 12–24 hours — that short window is when fertilization can occur."
                 PhaseId.LUTEAL -> "Whole-Body Cue: Progesterone elevates body temperature (+0.4°C) and slows digestion before stepping down."
             }
             CycleGoal.MOOD_AND_ENERGY -> when (subPhaseId) {
