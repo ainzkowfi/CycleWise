@@ -415,7 +415,7 @@ private fun SymptomMatchCard(
         border = if (nested) null else BorderStroke(0.8.dp, hairline)
     ) {
         Column(
-            modifier = if (nested) Modifier.padding(vertical = 12.dp) else Modifier.padding(18.dp),
+            modifier = if (nested) Modifier.padding(vertical = 22.dp) else Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
