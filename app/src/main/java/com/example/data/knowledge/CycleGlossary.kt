@@ -258,6 +258,9 @@ object CycleGlossary {
 
     fun findById(id: String): GlossaryTerm? = byId[id]
 
+    /** Every glossary entry, for the browse/search index. */
+    val allTerms: List<GlossaryTerm> get() = terms
+
     /**
      * Finds the first occurrence of each distinct term in [text], skipping overlaps,
      * and returns matches sorted by where they appear.

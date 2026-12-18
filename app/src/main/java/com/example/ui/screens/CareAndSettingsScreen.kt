@@ -35,10 +35,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,6 +62,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,7 +79,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.R
+import com.example.data.knowledge.CycleGlossary
 import com.example.data.knowledge.GlossaryTerm
+import com.example.data.knowledge.MenstrualHealthReference
 import com.example.data.knowledge.PhysiologyKnowledgeBase
 import com.example.domain.engine.CycleEngine
 import com.example.domain.model.CycleConfiguration
@@ -84,12 +90,16 @@ import com.example.domain.model.SimpleDate
 import com.example.ui.components.GlossaryText
 import com.example.ui.components.CareItemBottomSheet
 import com.example.ui.components.CareSheetItem
+import com.example.ui.components.ReferenceEntry
+import com.example.ui.components.ReferenceGroup
+import com.example.ui.components.ReferenceLibraryBottomSheet
 import com.example.ui.theme.phaseColorsFor
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.viewmodel.CycleUiState
 import com.example.ui.viewmodel.UpdateState
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CareScreen(
     uiState: CycleUiState,
@@ -99,7 +109,31 @@ fun CareScreen(
     val insight = uiState.dailyInsight ?: return
     val phaseColors = phaseColorsFor(insight.phase.id)
     val hairline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
+    val context = LocalContext.current
     var selectedCareItem by remember { mutableStateOf<CareSheetItem?>(null) }
+    var selectedReferenceGroup by remember { mutableStateOf<ReferenceGroup?>(null) }
+    val healthReference = remember(context) { MenstrualHealthReference.get(context) }
+    val referenceGroups = remember(healthReference) { buildReferenceGroups(healthReference) }
+    var wikiQuery by rememberSaveable { mutableStateOf("") }
+    var wikiFilter by rememberSaveable { mutableIntStateOf(0) }
+    val wikiFilters = listOf("All", "Hormones", "Cycle Phases", "Body Processes")
+    val wikiTerms = remember(wikiQuery, wikiFilter) {
+        CycleGlossary.allTerms
+            .filter { term ->
+                val inCategory = when (wikiFilter) {
+                    1 -> term.category == "Hormone"
+                    2 -> term.category == "Cycle Phase"
+                    3 -> term.category == "Body Process" || term.category == "Anatomy"
+                    else -> true
+                }
+                val matchesQuery = wikiQuery.isBlank() ||
+                    term.term.contains(wikiQuery.trim(), ignoreCase = true) ||
+                    term.aliases.any { it.contains(wikiQuery.trim(), ignoreCase = true) } ||
+                    term.simpleDefinition.contains(wikiQuery.trim(), ignoreCase = true)
+                inCategory && matchesQuery
+            }
+            .sortedBy { it.term.lowercase() }
+    }
 
     LazyColumn(
         modifier = modifier
@@ -171,6 +205,143 @@ fun CareScreen(
             )
         }
 
+        // Searchable Cycle Wiki index
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .staggeredEntrance(4),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "CYCLE WIKI",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Text(
+                    text = "Physiology & hormone index",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Browse or search plain-English explanations for every hormone and body process mentioned in the app.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = wikiQuery,
+                    onValueChange = { wikiQuery = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("wiki_search_input"),
+                    placeholder = { Text("Search hormones, phases, or terms...") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = "Search the wiki"
+                        )
+                    },
+                    trailingIcon = {
+                        if (wikiQuery.isNotEmpty()) {
+                            IconButton(onClick = { wikiQuery = "" }) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "Clear search"
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp)
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    wikiFilters.forEachIndexed { index, label ->
+                        FilterChip(
+                            selected = wikiFilter == index,
+                            onClick = { wikiFilter = index },
+                            label = { Text(label) },
+                            shape = RoundedCornerShape(50.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = phaseColors.container,
+                                selectedLabelColor = phaseColors.onContainer
+                            ),
+                            modifier = Modifier.testTag("wiki_filter_${label.lowercase().replace(" ", "_")}")
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            CareBand(modifier = Modifier.staggeredEntrance(5)) {
+                if (wikiTerms.isEmpty()) {
+                    Text(
+                        text = "No matching terms found",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)
+                    )
+                } else {
+                    wikiTerms.forEachIndexed { index, term ->
+                        CareCompactRow(
+                            title = term.term,
+                            tag = term.category,
+                            onClick = { onTermClick(term) }
+                        )
+                        if (index != wikiTerms.lastIndex) {
+                            CareRowDivider()
+                        }
+                    }
+                }
+            }
+        }
+
+        // Offline health reference library
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .staggeredEntrance(6),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "HEALTH LIBRARY",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Text(
+                    text = "Menstrual health reference",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Plain-language notes on phases, symptoms, products, privacy and when to ask for help. Everything is offline.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        item {
+            CareBand(modifier = Modifier.staggeredEntrance(7)) {
+                referenceGroups.forEachIndexed { index, group ->
+                    CareCompactRow(
+                        title = group.title,
+                        tag = "${group.entries.size} entries",
+                        onClick = { selectedReferenceGroup = group }
+                    )
+                    if (index != referenceGroups.lastIndex) {
+                        CareRowDivider()
+                    }
+                }
+            }
+        }
+
         item { Spacer(modifier = Modifier.height(10.dp)) }
     }
 
@@ -179,6 +350,14 @@ fun CareScreen(
             item = item,
             onTermClick = onTermClick,
             onDismiss = { selectedCareItem = null }
+        )
+    }
+
+    selectedReferenceGroup?.let { group ->
+        ReferenceLibraryBottomSheet(
+            group = group,
+            onTermClick = onTermClick,
+            onDismiss = { selectedReferenceGroup = null }
         )
     }
 }
@@ -941,4 +1120,96 @@ private fun AppVersionFooterRow(
             else -> Unit
         }
     }
+}
+
+private fun buildReferenceGroups(ref: MenstrualHealthReference): List<ReferenceGroup> {
+    val urgencyLabel = mapOf(
+        "routine_clinical_review" to "routine check-in",
+        "clinical_review" to "talk to a clinician",
+        "prompt_clinical_review" to "prompt medical advice"
+    )
+    return listOf(
+        ReferenceGroup(
+            id = "about",
+            title = "About this library",
+            entries = listOf(
+                ReferenceEntry("What it's for", ref.intendedUse),
+                ReferenceEntry("What it's not for", ref.notFor)
+            ) + ref.importantNotes.map { note -> ReferenceEntry(null, note) }
+        ),
+        ReferenceGroup(
+            id = "warning_signs",
+            title = "When to ask for help",
+            entries = ref.warningSigns.map { sign ->
+                val urgency = urgencyLabel[sign.urgency] ?: sign.urgency.replace('_', ' ')
+                ReferenceEntry(sign.label, "${sign.recommendation} ($urgency)")
+            }
+        ),
+        ReferenceGroup(
+            id = "phases",
+            title = "Cycle phases explained",
+            entries = ref.phases.map { phase ->
+                ReferenceEntry(
+                    phase.label,
+                    "${phase.description}\n\n${phase.timing}\n\n${phase.trackerNote}"
+                )
+            }
+        ),
+        ReferenceGroup(
+            id = "symptoms",
+            title = "Common symptoms",
+            entries = ref.symptoms.map { symptom ->
+                ReferenceEntry(symptom.label, "${symptom.description} ${symptom.possibleTiming}")
+            }
+        ),
+        ReferenceGroup(
+            id = "flow",
+            title = "Flow levels",
+            entries = ref.flowLevels.map { flow ->
+                ReferenceEntry(flow.label, "${flow.description} ${flow.measurement}")
+            }
+        ),
+        ReferenceGroup(
+            id = "products",
+            title = "Menstrual products & hygiene",
+            entries = ref.products.map { product -> ReferenceEntry(product.label, product.notes) }
+        ),
+        ReferenceGroup(
+            id = "guides",
+            title = "Guides & topics",
+            entries = ref.wikiArticles.map { article -> ReferenceEntry(article.title, article.summary) }
+        ),
+        ReferenceGroup(
+            id = "words",
+            title = "Words to know",
+            entries = ref.glossary.map { entry -> ReferenceEntry(entry.term, entry.definition) }
+        ),
+        ReferenceGroup(
+            id = "tracking",
+            title = "What a tracker can record",
+            entries = ref.trackingFields.map { field ->
+                ReferenceEntry(
+                    field.field.replace('_', ' '),
+                    "${field.description} (${field.type}, ${field.required})"
+                )
+            }
+        ),
+        ReferenceGroup(
+            id = "privacy",
+            title = "Privacy & your data",
+            entries = ref.privacyRecommendations.map { recommendation ->
+                ReferenceEntry(null, recommendation)
+            }
+        ),
+        ReferenceGroup(
+            id = "sources",
+            title = "Sources",
+            entries = ref.sources.map { source ->
+                ReferenceEntry(
+                    "${source.organization}: ${source.title}",
+                    "${source.published}\n${source.url}"
+                )
+            }
+        )
+    )
 }

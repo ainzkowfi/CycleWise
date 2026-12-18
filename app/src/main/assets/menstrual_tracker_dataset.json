@@ -1,0 +1,707 @@
+{
+  "dataset_name": "Menstrual Health Tracker Starter Dataset",
+  "version": "1.0.0",
+  "generated_on": "2026-12-18",
+  "language": "en",
+  "intended_use": "Educational reference and seed data for a personal menstrual-cycle tracker with an in-app wiki.",
+  "not_for": "Diagnosis, treatment decisions, or contraception/fertility decisions.",
+  "important_notes": [
+    "Cycle length is counted from the first day of one period to the first day of the next.",
+    "Adolescent and adult reference ranges differ. ACOG teen guidance describes 21-45 days; the Office on Women's Health describes 24-38 days for adults.",
+    "Symptoms, bleeding labels, and phase timing vary between people and cycles.",
+    "Calendar predictions are estimates only. They do not confirm ovulation, diagnose a condition, or provide contraception.",
+    "Warning signs are prompts to seek qualified healthcare advice, not automated diagnoses.",
+    "Menstrual information is sensitive personal health data. Use privacy-by-design."
+  ],
+  "cycle_phases": [
+    {
+      "id": "MENSTRUAL",
+      "label": "Menstrual phase",
+      "description": "The uterine lining is shed and leaves the body as menstrual flow. Day 1 of the cycle is the first day of menstrual bleeding.",
+      "timing": "Begins on cycle day 1; duration differs between people and cycles.",
+      "tracker_note": "Record bleeding dates and flow. Menstruation overlaps the early follicular phase in biological descriptions.",
+      "source_ids": [
+        "OWH_CYCLE",
+        "MEDLINE_MENSES"
+      ]
+    },
+    {
+      "id": "FOLLICULAR",
+      "label": "Follicular phase",
+      "description": "Hormone signals support the growth of ovarian follicles; the uterine lining begins building again. This phase starts on day 1 and continues until ovulation.",
+      "timing": "Starts on day 1; length varies and helps determine total cycle length.",
+      "tracker_note": "Do not assign fixed calendar dates to this phase. It varies between cycles.",
+      "source_ids": [
+        "OWH_CYCLE"
+      ]
+    },
+    {
+      "id": "OVULATORY",
+      "label": "Ovulation",
+      "description": "An ovary releases an egg. Some people notice changes in cervical mucus or mild one-sided pelvic discomfort, while others notice nothing.",
+      "timing": "Occurs once in many cycles, but the calendar day is not fixed and ovulation may not occur in every cycle.",
+      "tracker_note": "Show app estimates as estimates only. Calendar prediction cannot confirm ovulation and must not be presented as contraception.",
+      "source_ids": [
+        "OWH_CYCLE"
+      ]
+    },
+    {
+      "id": "LUTEAL",
+      "label": "Luteal phase",
+      "description": "After ovulation, progesterone helps maintain the uterine lining. If pregnancy does not occur, hormone levels fall and the next period begins.",
+      "timing": "From ovulation until the next period; the interval varies, reported by OWH as about 7 to more than 14 days.",
+      "tracker_note": "Symptoms may occur in this phase, but timing and experience differ among people.",
+      "source_ids": [
+        "OWH_CYCLE",
+        "MEDLINE_PMS"
+      ]
+    }
+  ],
+  "symptoms": [
+    {
+      "id": "CRAMPS",
+      "label": "Menstrual cramps",
+      "category": "pain",
+      "description": "Cramping or aching in the lower abdomen or pelvis.",
+      "possible_timing": "Before or around the start of bleeding; may continue for a few days.",
+      "source_ids": [
+        "MEDLINE_MENSES",
+        "NHS_PAIN"
+      ]
+    },
+    {
+      "id": "LOWER_BACK_PAIN",
+      "label": "Lower back pain",
+      "category": "pain",
+      "description": "Aching or discomfort in the lower back.",
+      "possible_timing": "May occur around menstruation.",
+      "source_ids": [
+        "MEDLINE_MENSES"
+      ]
+    },
+    {
+      "id": "BLOATING",
+      "label": "Bloating",
+      "category": "digestive_or_body",
+      "description": "A feeling of fullness, pressure, or swelling in the abdomen.",
+      "possible_timing": "Can occur before or during a period.",
+      "source_ids": [
+        "MEDLINE_MENSES"
+      ]
+    },
+    {
+      "id": "BREAST_TENDERNESS",
+      "label": "Breast tenderness",
+      "category": "body",
+      "description": "Breasts feel sore or sensitive.",
+      "possible_timing": "May occur before a period.",
+      "source_ids": [
+        "MEDLINE_MENSES",
+        "OWH_CYCLE"
+      ]
+    },
+    {
+      "id": "HEADACHE",
+      "label": "Headache",
+      "category": "pain",
+      "description": "Head pain or pressure.",
+      "possible_timing": "May occur before or during a period.",
+      "source_ids": [
+        "MEDLINE_MENSES",
+        "OWH_CYCLE"
+      ]
+    },
+    {
+      "id": "FATIGUE",
+      "label": "Fatigue",
+      "category": "energy",
+      "description": "Feeling unusually tired or low in energy.",
+      "possible_timing": "Can occur around menstruation; log the dates rather than assuming a cause.",
+      "source_ids": [
+        "MEDLINE_MENSES"
+      ]
+    },
+    {
+      "id": "MOOD_CHANGE",
+      "label": "Mood changes",
+      "category": "mood",
+      "description": "A noticeable change in mood or emotional state.",
+      "possible_timing": "May occur in the days before a period as part of PMS for some people.",
+      "source_ids": [
+        "MEDLINE_MENSES",
+        "MEDLINE_PMS"
+      ]
+    },
+    {
+      "id": "IRRITABILITY",
+      "label": "Irritability",
+      "category": "mood",
+      "description": "Feeling more easily annoyed or frustrated than usual.",
+      "possible_timing": "May occur before a period for some people.",
+      "source_ids": [
+        "MEDLINE_MENSES",
+        "MEDLINE_PMS"
+      ]
+    },
+    {
+      "id": "FOOD_CRAVINGS",
+      "label": "Food cravings or appetite changes",
+      "category": "appetite",
+      "description": "Changes in appetite or wanting particular foods.",
+      "possible_timing": "May occur around the premenstrual period.",
+      "source_ids": [
+        "MEDLINE_MENSES"
+      ]
+    }
+  ],
+  "flow_levels": [
+    {
+      "id": "SPOTTING",
+      "label": "Spotting",
+      "description": "A few drops or traces of blood; may not require a menstrual product for some users.",
+      "measurement": "User-described category, not a measured blood volume."
+    },
+    {
+      "id": "LIGHT",
+      "label": "Light",
+      "description": "Light bleeding compared with the person's usual flow.",
+      "measurement": "User-described category; allow users to define what is usual for them."
+    },
+    {
+      "id": "MEDIUM",
+      "label": "Medium",
+      "description": "Moderate bleeding compared with the person's usual flow.",
+      "measurement": "User-described category; not a clinical measurement."
+    },
+    {
+      "id": "HEAVY",
+      "label": "Heavy",
+      "description": "Bleeding that the user experiences as heavy, such as needing frequent product changes or leaking.",
+      "measurement": "Also record product-change frequency, leaks, and symptoms; heavy bleeding can need medical assessment."
+    }
+  ],
+  "menstrual_products": [
+    {
+      "id": "PAD",
+      "label": "Menstrual pad",
+      "type": "external_absorbent",
+      "notes": "Change every few hours, even on lighter days, and more often for heavy flow. Follow the product label.",
+      "source_ids": [
+        "CDC_HYGIENE"
+      ]
+    },
+    {
+      "id": "TAMPON",
+      "label": "Tampon",
+      "type": "internal_absorbent",
+      "notes": "Follow the product label; CDC says change every 4 to 8 hours and never wear one for more than 8 hours. Use the lowest absorbency that works.",
+      "source_ids": [
+        "CDC_HYGIENE"
+      ]
+    },
+    {
+      "id": "CUP",
+      "label": "Menstrual cup",
+      "type": "reusable_collector",
+      "notes": "Follow the manufacturer's cleaning and wear instructions. CDC recommends daily cleaning during use and sanitizing after the period according to its guidance.",
+      "source_ids": [
+        "CDC_HYGIENE"
+      ]
+    },
+    {
+      "id": "DISC",
+      "label": "Menstrual disc",
+      "type": "collector",
+      "notes": "Follow the exact product's instructions for wearing, emptying, cleaning, and replacement.",
+      "source_ids": [
+        "CDC_HYGIENE"
+      ]
+    },
+    {
+      "id": "PERIOD_UNDERWEAR",
+      "label": "Period underwear",
+      "type": "absorbent_underwear",
+      "notes": "Change and wash according to the manufacturer's directions and the amount of flow.",
+      "source_ids": [
+        "CDC_HYGIENE"
+      ]
+    }
+  ],
+  "wiki_articles": [
+    {
+      "id": "WIKI_CYCLE_BASICS",
+      "title": "What is the menstrual cycle?",
+      "category": "basics",
+      "summary": "The menstrual cycle is counted from the first day of one period to the first day of the next. Hormones coordinate changes in the ovaries and uterus. Menstruation is the shedding of the uterine lining; it is a normal biological process.",
+      "source_ids": [
+        "OWH_CYCLE",
+        "MEDLINE_MENSES"
+      ]
+    },
+    {
+      "id": "WIKI_PHASES",
+      "title": "The phases of the menstrual cycle",
+      "category": "cycle_science",
+      "summary": "The menstrual phase is when bleeding occurs. The follicular phase begins on day 1 and continues until ovulation. Ovulation is egg release. The luteal phase follows ovulation and ends when the next period starts. Phase lengths vary, so a fixed 28-day diagram is only an example.",
+      "source_ids": [
+        "OWH_CYCLE"
+      ]
+    },
+    {
+      "id": "WIKI_CYCLE_LENGTH",
+      "title": "Cycle length and what counts as regular",
+      "category": "tracking",
+      "summary": "Cycle length is the number of days from the first day of one period to the first day of the next. Reference ranges depend on age and guideline. ACOG's teen guidance describes 21-45 days; the Office on Women's Health describes 24-38 days for adults. Track personal patterns and do not label a single variation as a diagnosis.",
+      "source_ids": [
+        "ACOG_TEEN_FAQ",
+        "OWH_CYCLE",
+        "NHS_IRREGULAR"
+      ]
+    },
+    {
+      "id": "WIKI_FLOW",
+      "title": "Understanding and tracking menstrual flow",
+      "category": "tracking",
+      "summary": "Flow can be recorded using simple user-defined labels such as spotting, light, medium, and heavy. These are not exact blood-volume measurements. Also record leaks, product changes, bleeding duration, and whether flow differs from the user's usual pattern.",
+      "source_ids": [
+        "ACOG_TEEN_FAQ",
+        "OWH_CYCLE"
+      ]
+    },
+    {
+      "id": "WIKI_SYMPTOMS",
+      "title": "Common period symptoms and PMS",
+      "category": "symptoms",
+      "summary": "Some people experience cramps, lower-back pain, bloating, breast tenderness, headaches, fatigue, appetite changes, or mood changes. PMS refers to a pattern of physical or emotional symptoms before a period. Not everyone has symptoms, and symptoms should not be treated as proof of a particular cycle phase.",
+      "source_ids": [
+        "MEDLINE_MENSES",
+        "MEDLINE_PMS",
+        "OWH_CYCLE"
+      ]
+    },
+    {
+      "id": "WIKI_OVULATION",
+      "title": "Ovulation and app predictions",
+      "category": "cycle_science",
+      "summary": "Ovulation is the release of an egg from an ovary. Its timing varies, and some cycles may not include ovulation. Calendar-based apps estimate dates from previous patterns; they cannot confirm ovulation, diagnose a condition, or reliably identify a safe time to avoid pregnancy. Do not use a tracker prediction as contraception.",
+      "source_ids": [
+        "OWH_CYCLE"
+      ]
+    },
+    {
+      "id": "WIKI_HYGIENE",
+      "title": "Menstrual products and hygiene",
+      "category": "hygiene",
+      "summary": "Pads, tampons, cups, discs, and period underwear are options. Wash hands before and after changing products, follow product instructions, change products regularly, avoid scented products that may irritate, and do not flush disposable menstrual products. The vagina is self-cleaning; wash the external vulva gently.",
+      "source_ids": [
+        "CDC_HYGIENE"
+      ]
+    },
+    {
+      "id": "WIKI_PAIN",
+      "title": "Period pain and when to ask for help",
+      "category": "wellbeing",
+      "summary": "Cramping around a period is common, but pain that is severe, worsening, or disrupts school, work, sleep, or daily activities deserves medical attention. Track timing, severity, and impact so the person can describe the pattern to a healthcare professional.",
+      "source_ids": [
+        "NHS_PAIN",
+        "OWH_CYCLE",
+        "WHO_2026"
+      ]
+    },
+    {
+      "id": "WIKI_CONDITIONS",
+      "title": "Conditions that can affect periods",
+      "category": "health_topics",
+      "summary": "Irregular or painful periods can have many causes. Examples include polycystic ovary syndrome (PCOS), thyroid disorders, endometriosis, fibroids, adenomyosis, infections, and bleeding disorders. A symptom list cannot diagnose these conditions; a clinician considers history and, when appropriate, an examination or tests.",
+      "source_ids": [
+        "NHS_IRREGULAR",
+        "NHS_PAIN",
+        "ACOG_TEEN_FAQ"
+      ]
+    },
+    {
+      "id": "WIKI_MISSED_PERIOD",
+      "title": "Missed or late periods",
+      "category": "health_topics",
+      "summary": "A late or missed period can happen for several reasons, including normal variation in early menstrual years, stress, illness, changes in routine, hormonal contraception, weight changes, intense exercise, thyroid conditions, or PCOS. If periods stop for a long gap or a new pattern persists, seek healthcare advice rather than relying on an app label.",
+      "source_ids": [
+        "NHS_IRREGULAR",
+        "ACOG_TEEN_FAQ"
+      ]
+    },
+    {
+      "id": "WIKI_PRIVACY",
+      "title": "Privacy and menstrual data",
+      "category": "app_safety",
+      "summary": "Period logs and symptom notes are sensitive personal health information. A tracker should collect only what it needs, keep entries private by default, clearly explain sharing, provide export and deletion controls, and avoid selling or using intimate health data for advertising. Consider local storage where practical and secure any synced data.",
+      "source_ids": [
+        "WHO_2026"
+      ]
+    }
+  ],
+  "glossary": [
+    {
+      "term": "Menstruation / period",
+      "definition": "Bleeding that occurs when the uterine lining is shed and leaves the body through the vagina.",
+      "source_ids": [
+        "MEDLINE_MENSES"
+      ]
+    },
+    {
+      "term": "Menstrual cycle",
+      "definition": "The interval from the first day of one period to the first day of the next.",
+      "source_ids": [
+        "OWH_CYCLE"
+      ]
+    },
+    {
+      "term": "Menarche",
+      "definition": "A person's first menstrual period.",
+      "source_ids": [
+        "ACOG_TEEN_FAQ",
+        "MEDLINE_MENSES"
+      ]
+    },
+    {
+      "term": "Ovulation",
+      "definition": "The release of an egg from an ovary.",
+      "source_ids": [
+        "OWH_CYCLE"
+      ]
+    },
+    {
+      "term": "Follicular phase",
+      "definition": "The phase beginning on cycle day 1 and continuing until ovulation, during which ovarian follicles develop.",
+      "source_ids": [
+        "OWH_CYCLE"
+      ]
+    },
+    {
+      "term": "Luteal phase",
+      "definition": "The phase after ovulation and before the next period.",
+      "source_ids": [
+        "OWH_CYCLE"
+      ]
+    },
+    {
+      "term": "PMS",
+      "definition": "Premenstrual syndrome: a group of physical or emotional symptoms that may occur before a period.",
+      "source_ids": [
+        "MEDLINE_PMS",
+        "MEDLINE_MENSES"
+      ]
+    },
+    {
+      "term": "Dysmenorrhea",
+      "definition": "Painful menstruation or period cramps.",
+      "source_ids": [
+        "MEDLINE_MENSES"
+      ]
+    },
+    {
+      "term": "Amenorrhea",
+      "definition": "Absence of menstrual periods.",
+      "source_ids": [
+        "MEDLINE_MENSES"
+      ]
+    },
+    {
+      "term": "Oligomenorrhea",
+      "definition": "Infrequent menstrual periods.",
+      "source_ids": [
+        "MEDLINE_MENSES"
+      ]
+    },
+    {
+      "term": "Heavy menstrual bleeding",
+      "definition": "Menstrual bleeding that is unusually heavy or affects daily life; clinical assessment may be needed.",
+      "source_ids": [
+        "ACOG_TEEN_FAQ",
+        "NHS_IRREGULAR"
+      ]
+    },
+    {
+      "term": "Cervix",
+      "definition": "The lower opening of the uterus that connects to the vagina.",
+      "source_ids": [
+        "OWH_CYCLE"
+      ]
+    },
+    {
+      "term": "Uterus",
+      "definition": "The organ whose lining thickens during the cycle and is shed during menstruation.",
+      "source_ids": [
+        "OWH_CYCLE",
+        "MEDLINE_MENSES"
+      ]
+    },
+    {
+      "term": "Vulva",
+      "definition": "The external genital area; it is different from the vagina, which is an internal canal.",
+      "source_ids": [
+        "CDC_HYGIENE"
+      ]
+    }
+  ],
+  "warning_signs": [
+    {
+      "id": "TEEN_CYCLE_LT_21_OR_GT_45",
+      "label": "Teen cycles repeatedly shorter than 21 days or longer than 45 days",
+      "recommendation": "Record the dates and discuss the pattern with a healthcare professional. ACOG's teen guidance lists these intervals as reasons to check in.",
+      "urgency": "routine_clinical_review",
+      "source_ids": [
+        "ACOG_TEEN_FAQ"
+      ]
+    },
+    {
+      "id": "GAP_OVER_90_DAYS",
+      "label": "More than 90 days between periods, even once",
+      "recommendation": "Arrange a healthcare check rather than treating the app prediction as an explanation.",
+      "urgency": "clinical_review",
+      "source_ids": [
+        "ACOG_TEEN_FAQ"
+      ]
+    },
+    {
+      "id": "BLEEDING_OVER_7_DAYS",
+      "label": "Bleeding lasts more than 7 days",
+      "recommendation": "Discuss with a healthcare professional, especially if this is new or recurring.",
+      "urgency": "clinical_review",
+      "source_ids": [
+        "ACOG_TEEN_FAQ",
+        "NHS_IRREGULAR"
+      ]
+    },
+    {
+      "id": "FREQUENT_PRODUCT_CHANGES",
+      "label": "A pad or tampon needs changing more often than every 1-2 hours",
+      "recommendation": "This can indicate heavy bleeding. Seek medical advice; also record dizziness, fainting, and leaks.",
+      "urgency": "prompt_clinical_review",
+      "source_ids": [
+        "ACOG_TEEN_FAQ"
+      ]
+    },
+    {
+      "id": "DIZZY_OR_FAINT",
+      "label": "Dizziness or fainting with bleeding",
+      "recommendation": "Get prompt medical help and tell a trusted adult or support person.",
+      "urgency": "prompt_clinical_review",
+      "source_ids": [
+        "ACOG_TEEN_FAQ"
+      ]
+    },
+    {
+      "id": "SEVERE_OR_WORSENING_PAIN",
+      "label": "Severe, worsening, or unusual pelvic/period pain",
+      "recommendation": "Seek medical advice promptly, particularly if it is worse than usual or disrupts normal activities.",
+      "urgency": "prompt_clinical_review",
+      "source_ids": [
+        "NHS_PAIN",
+        "CDC_HYGIENE",
+        "WHO_2026"
+      ]
+    },
+    {
+      "id": "BLEEDING_BETWEEN_PERIODS",
+      "label": "Bleeding between periods or a major change from the usual pattern",
+      "recommendation": "Log the dates and arrange a healthcare discussion.",
+      "urgency": "clinical_review",
+      "source_ids": [
+        "NHS_IRREGULAR"
+      ]
+    }
+  ],
+  "tracking_fields": [
+    {
+      "field": "period_start_date",
+      "type": "date",
+      "required": "recommended",
+      "description": "First day of menstrual bleeding; this is cycle day 1."
+    },
+    {
+      "field": "period_end_date",
+      "type": "date|null",
+      "required": "optional",
+      "description": "Last day of bleeding. Do not force an end date until the user enters it."
+    },
+    {
+      "field": "cycle_length_days",
+      "type": "integer|null",
+      "required": "derived",
+      "description": "Difference in days between consecutive period start dates; calculate only when both starts exist."
+    },
+    {
+      "field": "bleeding_flow",
+      "type": "enum|null",
+      "required": "optional",
+      "description": "SPOTTING, LIGHT, MEDIUM, or HEAVY; subjective personal labels, not milliliter measurements."
+    },
+    {
+      "field": "spotting",
+      "type": "boolean",
+      "required": "optional",
+      "description": "Whether spotting was observed on this date."
+    },
+    {
+      "field": "product_type",
+      "type": "enum|null",
+      "required": "optional",
+      "description": "PAD, TAMPON, CUP, DISC, PERIOD_UNDERWEAR, or OTHER."
+    },
+    {
+      "field": "product_change_frequency",
+      "type": "enum|null",
+      "required": "optional",
+      "description": "For example: under 1 hour, 1-2 hours, 2-4 hours, over 4 hours, not applicable. Keep as self-reported."
+    },
+    {
+      "field": "symptom_ids",
+      "type": "array<string>",
+      "required": "optional",
+      "description": "IDs from the symptom dictionary."
+    },
+    {
+      "field": "symptom_severity_0_10",
+      "type": "integer|null",
+      "required": "optional",
+      "description": "User-reported intensity. Explain that this is a personal tracking scale, not a diagnosis."
+    },
+    {
+      "field": "daily_impact",
+      "type": "enum|null",
+      "required": "optional",
+      "description": "NONE, MILD, MODERATE, or MISSED_NORMAL_ACTIVITY."
+    },
+    {
+      "field": "notes",
+      "type": "string|null",
+      "required": "optional",
+      "description": "Optional private notes. Do not require free-text health disclosures."
+    },
+    {
+      "field": "entry_created_at",
+      "type": "datetime",
+      "required": "system",
+      "description": "Timestamp for record management; consider timezone handling."
+    },
+    {
+      "field": "prediction_value",
+      "type": "date|null",
+      "required": "derived_optional",
+      "description": "Keep predicted dates separate from user-entered dates."
+    },
+    {
+      "field": "prediction_method",
+      "type": "string|null",
+      "required": "derived_optional",
+      "description": "Document the calculation method and data window; never label as confirmed."
+    }
+  ],
+  "privacy_recommendations": [
+    "Collect only fields that support a clear feature. A user's exact birth date, location, school, and identity are not needed for basic period logging.",
+    "Keep menstrual records private by default. Do not publish them to profiles, feeds, analytics tools, or advertising systems.",
+    "Explain plainly what is stored, where it is stored, who can access it, and whether it leaves the device.",
+    "Provide simple export and permanent deletion controls, including synced copies where feasible.",
+    "If accounts or cloud sync are used, protect data in transit and at rest, restrict staff access, and avoid logging sensitive notes in debugging tools.",
+    "Never sell or use menstrual, symptom, or fertility data for targeted advertising. Do not infer pregnancy, sexual activity, or a diagnosis from app entries."
+  ],
+  "sources": [
+    {
+      "id": "WHO_2026",
+      "organization": "World Health Organization",
+      "title": "Menstrual health",
+      "published": "18 June 2026",
+      "url": "https://www.who.int/news-room/fact-sheets/detail/menstrual-health",
+      "used_for": [
+        "menstrual health education",
+        "variation in experiences",
+        "when symptoms warrant care",
+        "access and dignity"
+      ]
+    },
+    {
+      "id": "ACOG_TEEN_FAQ",
+      "organization": "American College of Obstetricians and Gynecologists",
+      "title": "FAQs for Teens: Heavy and Abnormal Periods",
+      "published": "Source page undated; accessed 18 December 2026",
+      "url": "https://coreluxemd.com/wp-content/uploads/2024/06/Heavy-and-Abnormal-Periods-_-ACOG.pdf",
+      "used_for": [
+        "adolescent cycle range",
+        "bleeding duration",
+        "cycle gaps",
+        "heavy bleeding warning signs"
+      ]
+    },
+    {
+      "id": "OWH_CYCLE",
+      "organization": "Office on Women's Health, U.S. Department of Health and Human Services",
+      "title": "Your menstrual cycle",
+      "published": "Page recently updated; accessed 18 December 2026",
+      "url": "https://womenshealth.gov/menstrual-cycle/your-menstrual-cycle",
+      "used_for": [
+        "cycle definition",
+        "adult cycle reference range",
+        "ovulation variability",
+        "what to track"
+      ]
+    },
+    {
+      "id": "MEDLINE_MENSES",
+      "organization": "MedlinePlus, U.S. National Library of Medicine / NIH",
+      "title": "Menstruation",
+      "published": "Page recently reviewed; accessed 18 December 2026",
+      "url": "https://www.medlineplus.gov/menstruation.html",
+      "used_for": [
+        "common symptoms",
+        "menstrual terminology",
+        "cycle basics"
+      ]
+    },
+    {
+      "id": "CDC_HYGIENE",
+      "organization": "Centers for Disease Control and Prevention",
+      "title": "Healthy Habits: Menstrual Hygiene",
+      "published": "7 May 2024",
+      "url": "https://www.cdc.gov/hygiene/about/menstrual-hygiene.html",
+      "used_for": [
+        "product hygiene",
+        "handwashing",
+        "product use",
+        "avoiding scented products"
+      ]
+    },
+    {
+      "id": "NHS_IRREGULAR",
+      "organization": "National Health Service (England)",
+      "title": "Irregular periods",
+      "published": "26 June 2026",
+      "url": "https://www.nhs.uk/symptoms/irregular-periods/",
+      "used_for": [
+        "cycle variation",
+        "reasons for irregular periods",
+        "tracking"
+      ]
+    },
+    {
+      "id": "NHS_PAIN",
+      "organization": "National Health Service (England)",
+      "title": "Period pain",
+      "published": "Page reviewed within the last year; accessed 18 December 2026",
+      "url": "https://www.nhs.uk/symptoms/period-pain/",
+      "used_for": [
+        "period pain",
+        "when to seek care"
+      ]
+    },
+    {
+      "id": "MEDLINE_PMS",
+      "organization": "MedlinePlus, U.S. National Library of Medicine / NIH",
+      "title": "Premenstrual syndrome",
+      "published": "Page accessed 18 December 2026",
+      "url": "https://medlineplus.gov/ency/article/001505.htm",
+      "used_for": [
+        "PMS overview"
+      ]
+    }
+  ]
+}
