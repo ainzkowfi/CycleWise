@@ -12,22 +12,35 @@ data class AppReleaseInfo(
     val apkDownloadUrl: String
 )
 
+/**
+ * Result of an update check. A failure (offline, rate-limited, timeout) is
+ * deliberately distinct from "already up to date" so the UI never tells the
+ * user they are on the latest version when the check simply did not complete.
+ */
+sealed interface UpdateCheckOutcome {
+    data class Newer(val release: AppReleaseInfo) : UpdateCheckOutcome
+    data object UpToDate : UpdateCheckOutcome
+    data class Failed(val reason: String) : UpdateCheckOutcome
+}
+
 object GitHubUpdateChecker {
 
     private const val RELEASES_LATEST_URL =
         "https://api.github.com/repos/ainzkowfi/CycleWise/releases/latest"
-    private const val CONNECT_TIMEOUT_MS = 8_000
-    private const val READ_TIMEOUT_MS = 8_000
+    // Generous timeouts for slow mobile networks; the previous 8s values made
+    // manual checks fail on imperfect connections.
+    private const val CONNECT_TIMEOUT_MS = 15_000
+    private const val READ_TIMEOUT_MS = 15_000
 
     /**
-     * Checks GitHub Releases for a newer CycleWise APK.
-     * Fails silently (returns null) when offline, rate-limited, or if no release matches.
+     * Checks GitHub Releases for a newer CycleWise APK, reporting *why* a
+     * check failed instead of collapsing every failure into null.
      */
-    suspend fun checkForUpdate(
+    suspend fun checkForUpdateOutcome(
         currentVersionName: String,
         endpointUrl: String = RELEASES_LATEST_URL
-    ): AppReleaseInfo? = withContext(Dispatchers.IO) {
-        runCatching {
+    ): UpdateCheckOutcome = withContext(Dispatchers.IO) {
+        try {
             val connection = (URL(endpointUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = CONNECT_TIMEOUT_MS
@@ -38,20 +51,30 @@ object GitHubUpdateChecker {
             try {
                 val code = connection.responseCode
                 if (code !in 200..299) {
-                    return@runCatching null
+                    return@withContext UpdateCheckOutcome.Failed("HTTP $code")
                 }
                 val body = connection.inputStream.bufferedReader().use { it.readText() }
-                val release = parseLatestReleaseJson(body) ?: return@runCatching null
+                val release = parseLatestReleaseJson(body)
+                    ?: return@withContext UpdateCheckOutcome.Failed("Unexpected response")
                 if (isNewerVersion(currentVersionName, release.versionName)) {
-                    release
+                    UpdateCheckOutcome.Newer(release)
                 } else {
-                    null
+                    UpdateCheckOutcome.UpToDate
                 }
             } finally {
                 connection.disconnect()
             }
-        }.getOrNull()
+        } catch (e: Exception) {
+            UpdateCheckOutcome.Failed(e.javaClass.simpleName)
+        }
     }
+
+    /** Convenience wrapper for callers that only care about a newer release. */
+    suspend fun checkForUpdate(
+        currentVersionName: String,
+        endpointUrl: String = RELEASES_LATEST_URL
+    ): AppReleaseInfo? =
+        (checkForUpdateOutcome(currentVersionName, endpointUrl) as? UpdateCheckOutcome.Newer)?.release
 
     internal fun parseLatestReleaseJson(jsonText: String): AppReleaseInfo? {
         if (jsonText.isBlank()) return null

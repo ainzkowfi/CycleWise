@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -27,6 +28,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,8 +39,16 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.DirectionsRun
+import androidx.compose.material.icons.filled.LocalLibrary
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
@@ -62,6 +73,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -98,6 +110,7 @@ import com.example.ui.components.staggeredEntrance
 import com.example.ui.viewmodel.CycleUiState
 import com.example.ui.viewmodel.UpdateState
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -135,12 +148,39 @@ fun CareScreen(
             .sortedBy { it.term.lowercase() }
     }
 
+    // True wiki A–Z index: letter headers over alphabetically grouped terms.
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val wikiEntries = remember(wikiTerms) {
+        wikiTerms
+            .groupBy { it.term.firstOrNull()?.uppercaseChar() ?: '#' }
+            .entries
+            .flatMap { (letter, terms) ->
+                listOf(WikiEntry.Header(letter)) + terms.map { WikiEntry.Term(it) }
+            }
+    }
+    val wikiLetterIndex = remember(wikiEntries) {
+        val map = linkedMapOf<Char, Int>()
+        wikiEntries.forEachIndexed { index, entry ->
+            if (entry is WikiEntry.Header && entry.letter !in map) {
+                map[entry.letter] = index
+            }
+        }
+        map
+    }
+    // Lazy items above the first wiki entry: title, spacer, nutrition, spacer,
+    // movement, spacer, wiki search header, band top fade.
+    val wikiEntriesStartIndex = 8
+    val bandColor = MaterialTheme.colorScheme.surfaceContainerLowest
+
+    Box(modifier = modifier.fillMaxSize()) {
     LazyColumn(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .testTag("care_lazy_list"),
+        state = listState,
         contentPadding = PaddingValues(vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         item {
@@ -165,19 +205,7 @@ fun CareScreen(
             }
         }
 
-        item {
-            Image(
-                painter = painterResource(id = R.drawable.undraw_woman),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .height(180.dp)
-                    .widthIn(max = 640.dp)
-                    .staggeredEntrance(1)
-            )
-        }
+        item { Spacer(modifier = Modifier.height(14.dp)) }
 
         // Phase nutrition & food guide
         item {
@@ -192,6 +220,8 @@ fun CareScreen(
             )
         }
 
+        item { Spacer(modifier = Modifier.height(14.dp)) }
+
         // Phase movement guide
         item {
             PhaseMovementSection(
@@ -205,6 +235,8 @@ fun CareScreen(
             )
         }
 
+        item { Spacer(modifier = Modifier.height(14.dp)) }
+
         // Searchable Cycle Wiki index
         item {
             Column(
@@ -214,11 +246,22 @@ fun CareScreen(
                     .staggeredEntrance(4),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = "CYCLE WIKI",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.MenuBook,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "CYCLE WIKI",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
                 Text(
                     text = "Physiology & hormone index",
                     style = MaterialTheme.typography.headlineMedium,
@@ -276,29 +319,95 @@ fun CareScreen(
             }
         }
 
+        // Wiki band top fade (entries below are individual lazy items so the
+        // letter rail can scroll to any letter)
         item {
-            CareBand(modifier = Modifier.staggeredEntrance(5)) {
-                if (wikiTerms.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(28.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(bandColor.copy(alpha = 0f), bandColor)
+                        )
+                    )
+                    .staggeredEntrance(5)
+            )
+        }
+
+        if (wikiEntries.isEmpty()) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(bandColor)
+                ) {
                     Text(
                         text = "No matching terms found",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)
                     )
-                } else {
-                    wikiTerms.forEachIndexed { index, term ->
-                        CareCompactRow(
-                            title = term.term,
-                            tag = term.category,
-                            onClick = { onTermClick(term) }
-                        )
-                        if (index != wikiTerms.lastIndex) {
-                            CareRowDivider()
+                }
+            }
+        } else {
+            itemsIndexed(
+                items = wikiEntries,
+                key = { _, entry ->
+                    when (entry) {
+                        is WikiEntry.Header -> "wiki_letter_${entry.letter}"
+                        is WikiEntry.Term -> "wiki_term_${entry.term.term}"
+                    }
+                }
+            ) { index, entry ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(bandColor)
+                ) {
+                    when (entry) {
+                        is WikiEntry.Header -> {
+                            Text(
+                                text = entry.letter.toString(),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 4.dp)
+                                    .testTag("wiki_letter_${entry.letter}")
+                            )
+                        }
+                        is WikiEntry.Term -> {
+                            Column {
+                                CareCompactRow(
+                                    title = entry.term.term,
+                                    tag = entry.term.category,
+                                    onClick = { onTermClick(entry.term) }
+                                )
+                                if (wikiEntries.getOrNull(index + 1) is WikiEntry.Term) {
+                                    CareRowDivider()
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+
+        item {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(28.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(bandColor, bandColor.copy(alpha = 0f))
+                        )
+                    )
+            )
+        }
+
+        item { Spacer(modifier = Modifier.height(14.dp)) }
 
         // Offline health reference library
         item {
@@ -309,11 +418,22 @@ fun CareScreen(
                     .staggeredEntrance(6),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = "HEALTH LIBRARY",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.LocalLibrary,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "HEALTH LIBRARY",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
                 Text(
                     text = "Menstrual health reference",
                     style = MaterialTheme.typography.headlineMedium,
@@ -326,6 +446,8 @@ fun CareScreen(
                 )
             }
         }
+
+        item { Spacer(modifier = Modifier.height(14.dp)) }
 
         item {
             CareBand(modifier = Modifier.staggeredEntrance(7)) {
@@ -343,6 +465,44 @@ fun CareScreen(
         }
 
         item { Spacer(modifier = Modifier.height(10.dp)) }
+    }
+
+    // A–Z rail (Contacts/Wiki style): tap a letter to jump to that section.
+    // Only appears while the wiki section itself is on screen.
+    AnimatedVisibility(
+        visible = wikiLetterIndex.isNotEmpty() &&
+            listState.firstVisibleItemIndex >= 6 &&
+            listState.firstVisibleItemIndex <= wikiEntriesStartIndex + wikiEntries.size,
+        modifier = Modifier.align(Alignment.CenterEnd)
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(end = 2.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f))
+                .padding(horizontal = 5.dp, vertical = 8.dp)
+                .testTag("wiki_letter_rail"),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            wikiLetterIndex.keys.forEach { letter ->
+                Text(
+                    text = letter.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable {
+                            val target = wikiEntriesStartIndex + (wikiLetterIndex[letter] ?: 0)
+                            scope.launch { listState.animateScrollToItem(target) }
+                        }
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                        .testTag("wiki_rail_$letter")
+                )
+            }
+        }
+    }
     }
 
     selectedCareItem?.let { item ->
@@ -369,16 +529,28 @@ private fun PhaseNutritionSection(
     onItemClick: (CareSheetItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var expanded by remember(guide.phase) { mutableStateOf(false) }
     CareBand(modifier = modifier) {
         Column(
             modifier = Modifier.padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = "PHASE NUTRITION",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.secondary
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Restaurant,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "PHASE NUTRITION",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
             Text(
                 text = "${guide.phase.name} nourishment",
                 style = MaterialTheme.typography.headlineMedium,
@@ -392,6 +564,21 @@ private fun PhaseNutritionSection(
             )
         }
 
+        TextButton(
+            onClick = { expanded = !expanded },
+            modifier = Modifier
+                .padding(horizontal = 12.dp)
+                .testTag("nutrition_guide_toggle")
+        ) {
+            Text(if (expanded) "Hide foods" else "Show foods")
+            Icon(
+                imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                contentDescription = null
+            )
+        }
+
+        AnimatedVisibility(visible = expanded) {
+            Column {
         guide.foodGroups.forEach { group ->
             CareCategoryHeader(title = group.categoryTitle)
             group.items.forEachIndexed { index, food ->
@@ -437,6 +624,8 @@ private fun PhaseNutritionSection(
                 CareRowDivider()
             }
         }
+            }
+        }
     }
 }
 
@@ -447,16 +636,28 @@ private fun PhaseMovementSection(
     onItemClick: (CareSheetItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var expanded by remember(guide.phase) { mutableStateOf(false) }
     CareBand(modifier = modifier) {
         Column(
             modifier = Modifier.padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = "PHASE MOVEMENT",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.secondary
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.DirectionsRun,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "PHASE MOVEMENT",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
             Text(
                 text = "${guide.phase.name} movement",
                 style = MaterialTheme.typography.headlineMedium,
@@ -470,6 +671,21 @@ private fun PhaseMovementSection(
             )
         }
 
+        TextButton(
+            onClick = { expanded = !expanded },
+            modifier = Modifier
+                .padding(horizontal = 12.dp)
+                .testTag("movement_guide_toggle")
+        ) {
+            Text(if (expanded) "Hide movements" else "Show movements")
+            Icon(
+                imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                contentDescription = null
+            )
+        }
+
+        AnimatedVisibility(visible = expanded) {
+            Column {
         guide.movementGroups.forEach { group ->
             CareCategoryHeader(title = group.categoryTitle)
             group.items.forEachIndexed { index, movement ->
@@ -515,7 +731,15 @@ private fun PhaseMovementSection(
                 CareRowDivider()
             }
         }
+            }
+        }
     }
+}
+
+/** One row of the A–Z Cycle Wiki index: a letter header or a glossary term. */
+private sealed interface WikiEntry {
+    data class Header(val letter: Char) : WikiEntry
+    data class Term(val term: GlossaryTerm) : WikiEntry
 }
 
 @Composable
@@ -1062,8 +1286,15 @@ private fun AppVersionFooterRow(
                     .heightIn(min = 48.dp)
                     .testTag("check_for_updates_button")
             ) {
+                if (updateState is UpdateState.Checking) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
                 Text(
-                    text = if (updateState is UpdateState.Checking) "Checking…" else "Check for updates"
+                    text = if (updateState is UpdateState.Checking) "Checking for updates…" else "Check for updates"
                 )
             }
         }
@@ -1076,6 +1307,31 @@ private fun AppVersionFooterRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("update_status_uptodate")
                 )
+            }
+
+            is UpdateState.Failed -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.WifiOff,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .size(16.dp)
+                    )
+                    Text(
+                        text = "Couldn't check for updates. Check your connection and try again.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("update_status_failed")
+                    )
+                }
             }
 
             is UpdateState.Available -> {

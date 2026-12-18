@@ -31,7 +31,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircleOutline
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Fastfood
+import androidx.compose.material.icons.filled.Healing
+import androidx.compose.material.icons.filled.Opacity
+import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -57,6 +63,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.example.domain.model.SymptomCategory
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -94,6 +102,10 @@ fun SymptomsScreen(
 
     var activeExpanded by rememberSaveable { mutableStateOf(true) }
     var otherExpanded by rememberSaveable { mutableStateOf(false) }
+    // One symptom open at a time; the first current-phase symptom starts open.
+    var expandedSymptomId by remember(insight.phase.id, uiState.symptomQuery) {
+        mutableStateOf(activeMatches.firstOrNull()?.symptom?.id)
+    }
 
     // Keep only Active Symptoms revealed by default; auto-reveal matching sections while searching
     LaunchedEffect(uiState.symptomQuery, activeMatches.size, otherMatches.size) {
@@ -128,19 +140,6 @@ fun SymptomsScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
             }
-        }
-
-        item {
-            Image(
-                painter = painterResource(id = R.drawable.undraw_reading),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(120.dp)
-                    .widthIn(max = 640.dp)
-                    .staggeredEntrance(1)
-            )
         }
 
         // Clear guidance when a searched symptom is NOT part of normal menstruation (e.g., vomiting)
@@ -263,6 +262,11 @@ fun SymptomsScreen(
                             hairline = hairline,
                             onTermClick = onTermClick,
                             nested = true,
+                            expanded = expandedSymptomId == match.symptom.id,
+                            onToggle = {
+                                expandedSymptomId =
+                                    if (expandedSymptomId == match.symptom.id) null else match.symptom.id
+                            },
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -296,6 +300,11 @@ fun SymptomsScreen(
                             hairline = hairline,
                             onTermClick = onTermClick,
                             nested = true,
+                            expanded = expandedSymptomId == match.symptom.id,
+                            onToggle = {
+                                expandedSymptomId =
+                                    if (expandedSymptomId == match.symptom.id) null else match.symptom.id
+                            },
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -323,9 +332,8 @@ private fun SymptomAccordion(
 
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.8.dp, hairline)
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface
     ) {
         Column {
             Row(
@@ -404,6 +412,8 @@ private fun SymptomMatchCard(
     hairline: Color,
     onTermClick: (GlossaryTerm) -> Unit,
     nested: Boolean = false,
+    expanded: Boolean = false,
+    onToggle: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val phaseColors = phaseColorsFor(match.currentPhaseId)
@@ -415,27 +425,38 @@ private fun SymptomMatchCard(
         border = if (nested) null else BorderStroke(0.8.dp, hairline)
     ) {
         Column(
-            modifier = if (nested) Modifier.padding(vertical = 22.dp) else Modifier.padding(18.dp),
+            modifier = if (nested) Modifier.padding(vertical = 6.dp) else Modifier.padding(6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .clickable(onClick = onToggle)
+                    .padding(horizontal = 12.dp, vertical = 12.dp)
+                    .testTag("symptom_card_toggle_${match.symptom.id}"),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(phaseColors.container),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (match.matchedInCurrentPhase) phaseColors.accent
-                                else MaterialTheme.colorScheme.outline
-                            )
+                    Icon(
+                        imageVector = iconForSymptomCategory(match.symptom.category),
+                        contentDescription = null,
+                        tint = phaseColors.accent,
+                        modifier = Modifier.size(20.dp)
                     )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Text(
                         text = if (match.matchedInCurrentPhase) {
                             "Active in ${match.currentPhaseName}"
@@ -446,20 +467,36 @@ private fun SymptomMatchCard(
                         color = if (match.matchedInCurrentPhase) phaseColors.accent else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = FontWeight.Bold
                     )
+
+                    Text(
+                        text = match.symptom.symptom,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Text(
+                        text = match.symptom.category.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
 
-                Text(
-                    text = match.symptom.category.label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                Icon(
+                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = if (expanded) {
+                        "Hide details for ${match.symptom.symptom}"
+                    } else {
+                        "Show details for ${match.symptom.symptom}"
+                    },
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
-            Text(
-                text = match.symptom.symptom,
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
 
             GlossaryText(
                 text = match.tailoredExplanation,
@@ -503,6 +540,17 @@ private fun SymptomMatchCard(
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
+                }
+            }
         }
     }
+}
+
+private fun iconForSymptomCategory(category: SymptomCategory): ImageVector = when (category) {
+    SymptomCategory.PAIN_PHYSICAL -> Icons.Filled.Healing
+    SymptomCategory.DIGESTION -> Icons.Filled.Restaurant
+    SymptomCategory.ENERGY_SLEEP -> Icons.Filled.Bedtime
+    SymptomCategory.MOOD_COGNITION -> Icons.Filled.Psychology
+    SymptomCategory.SKIN_FLUID -> Icons.Filled.Opacity
+    SymptomCategory.METABOLISM -> Icons.Filled.Fastfood
 }

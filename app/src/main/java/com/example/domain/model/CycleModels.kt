@@ -321,5 +321,22 @@ data class CycleConfiguration(
     val primaryGoal: CycleGoal = CycleGoal.UNDERSTANDING_BODY,
     val onHormonalBirthControl: Boolean = false,
     val userName: String = "",
-    val hasCompletedOnboarding: Boolean = false
-)
+    val hasCompletedOnboarding: Boolean = false,
+    /**
+     * Highest guided Welcome Setup version this install has seen. Installs
+     * that completed the pre-guided setup have 0, so they can be offered the
+     * new welcome flow once instead of silently skipping it forever.
+     */
+    val welcomeSetupSeenVersion: Int = 0
+) {
+    /**
+     * True when this install completed setup before ever seeing the guided
+     * Welcome Setup (e.g. users from the first version): show the one-time
+     * awareness card instead of silently skipping the new flow forever.
+     */
+    val needsWelcomeAwareness: Boolean
+        get() = hasCompletedOnboarding && welcomeSetupSeenVersion < CURRENT_WELCOME_SETUP_VERSION
+}
+
+/** Bump when the guided Welcome Setup changes enough to re-announce it. */
+const val CURRENT_WELCOME_SETUP_VERSION = 2

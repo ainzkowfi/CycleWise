@@ -16,8 +16,10 @@ import com.example.data.update.ApkUpdateManager
 import com.example.data.update.AppReleaseInfo
 import com.example.data.update.BackgroundUpdateScheduler
 import com.example.data.update.GitHubUpdateChecker
+import com.example.data.update.UpdateCheckOutcome
 import com.example.data.update.UpdatePreferences
 import com.example.domain.model.CervicalFluidType
+import com.example.domain.model.CURRENT_WELCOME_SETUP_VERSION
 import com.example.domain.model.CycleConfiguration
 import com.example.domain.model.CycleGoal
 import com.example.domain.model.DailyInsight
@@ -50,6 +52,8 @@ sealed interface UpdateState {
     data object Idle : UpdateState
     data object Checking : UpdateState
     data object UpToDate : UpdateState
+    /** The check did not complete (offline, timeout, rate limit). NOT the same as up to date. */
+    data object Failed : UpdateState
     data class Available(val release: AppReleaseInfo, val dismissedFromHome: Boolean = false) : UpdateState
     data class Downloading(val release: AppReleaseInfo, val progressPercent: Int) : UpdateState
     data class NeedsInstallPermission(val release: AppReleaseInfo, val apkFile: File) : UpdateState
@@ -80,7 +84,13 @@ data class CycleUiState(
     val appVersionName: String = BuildConfig.VERSION_NAME,
     val updateState: UpdateState = UpdateState.Idle,
     val dailyReminder: DailyReminderSettings = DailyReminderSettings(),
-    val showCharts: Boolean = false
+    val showCharts: Boolean = false,
+    /**
+     * True for installs that finished the pre-guided setup (or otherwise
+     * completed onboarding before ever seeing the guided Welcome Setup):
+     * show the one-time awareness card on Today.
+     */
+    val showWelcomeAwareness: Boolean = false
 )
 
 class CycleViewModel(application: Application) : AndroidViewModel(application) {
@@ -171,7 +181,8 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
             appVersionName = BuildConfig.VERSION_NAME,
             updateState = updateState,
             dailyReminder = reminder,
-            showCharts = showCharts
+            showCharts = showCharts,
+            showWelcomeAwareness = config.needsWelcomeAwareness
         )
     }.stateIn(
         scope = viewModelScope,
@@ -310,12 +321,29 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
             if (isManual) {
                 updateStateFlow.value = UpdateState.Checking
             }
-            val latest = GitHubUpdateChecker.checkForUpdate(BuildConfig.VERSION_NAME)
-            updatePrefs.saveCheckResult(latest)
-            if (latest != null) {
-                updateStateFlow.value = UpdateState.Available(latest, dismissedFromHome = false)
-            } else {
-                updateStateFlow.value = if (isManual) UpdateState.UpToDate else UpdateState.Idle
+            when (val outcome = GitHubUpdateChecker.checkForUpdateOutcome(BuildConfig.VERSION_NAME)) {
+                is UpdateCheckOutcome.Newer -> {
+                    updatePrefs.saveCheckResult(outcome.release)
+                    updateStateFlow.value = UpdateState.Available(outcome.release, dismissedFromHome = false)
+                }
+                UpdateCheckOutcome.UpToDate -> {
+                    updatePrefs.saveCheckResult(null)
+                    updateStateFlow.value = if (isManual) UpdateState.UpToDate else UpdateState.Idle
+                }
+                is UpdateCheckOutcome.Failed -> {
+                    // A failed check must not clear a cached update, must not
+                    // claim "up to date", and must not throttle the next attempt.
+                    if (isManual) {
+                        updateStateFlow.value = UpdateState.Failed
+                    } else {
+                        val cached = updatePrefs.getCachedAvailableUpdate(BuildConfig.VERSION_NAME)
+                        updateStateFlow.value = if (cached != null) {
+                            UpdateState.Available(cached, dismissedFromHome = false)
+                        } else {
+                            UpdateState.Idle
+                        }
+                    }
+                }
             }
         }
     }
@@ -389,6 +417,7 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
                 markOnboardingComplete = true
             )
             repository.updateUserName(userName)
+            repository.markWelcomeSetupSeen()
             selectedDayOverride.value = null
         }
     }
@@ -402,6 +431,24 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
     fun skipOnboarding() {
         viewModelScope.launch {
             repository.setOnboardingComplete(true)
+            repository.markWelcomeSetupSeen()
+        }
+    }
+
+    /**
+     * Legacy installs (set up before the guided Welcome Setup existed) get a
+     * one-time awareness card on Today instead of silently missing it.
+     */
+    fun dismissWelcomeAwareness() {
+        viewModelScope.launch {
+            repository.markWelcomeSetupSeen()
+        }
+    }
+
+    fun startWelcomeSetupFromAwareness() {
+        viewModelScope.launch {
+            repository.markWelcomeSetupSeen()
+            repository.setOnboardingComplete(false)
         }
     }
 

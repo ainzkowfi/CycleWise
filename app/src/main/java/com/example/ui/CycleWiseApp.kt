@@ -4,9 +4,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,6 +30,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Healing
+import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Healing
 import androidx.compose.material.icons.outlined.Settings
@@ -48,6 +54,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
@@ -77,6 +84,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
 import com.example.data.knowledge.GlossaryTerm
 import com.example.domain.model.PhaseId
+import com.example.ui.components.CycleMotion
 import com.example.ui.components.GlossaryBottomSheet
 import com.example.ui.screens.CareScreen
 import com.example.ui.screens.CycleSettingsBottomSheet
@@ -175,31 +183,38 @@ fun CycleWiseApp(
             containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             topBar = {
-                CenterAlignedTopAppBar(
+                TopAppBar(
                     title = {
                         Text(
                             text = stringResource(R.string.app_name),
                             style = MaterialTheme.typography.headlineMedium.copy(
                                 fontFamily = NewsreaderFontFamily,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 23.sp,
+                                fontSize = 24.sp,
                                 letterSpacing = (-0.02).em
                             ),
                             color = MaterialTheme.colorScheme.onBackground
                         )
                     },
                     actions = {
-                        IconButton(
-                            onClick = { viewModel.openSettings() },
-                            modifier = Modifier.testTag("top_settings_button")
+                        Surface(
+                            shape = RoundedCornerShape(50.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                            modifier = Modifier.padding(end = 8.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Settings,
-                                contentDescription = "Cycle rhythm settings"
-                            )
+                            IconButton(
+                                onClick = { viewModel.openSettings() },
+                                modifier = Modifier.testTag("top_settings_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Settings,
+                                    contentDescription = "Cycle rhythm settings",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     },
-                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.background
                     )
                 )
@@ -255,7 +270,12 @@ fun CycleWiseApp(
                     AnimatedContent(
                         targetState = currentDestination,
                         transitionSpec = {
-                            fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(160))
+                            (fadeIn(animationSpec = CycleMotion.snappyTween()) +
+                                scaleIn(
+                                    initialScale = 0.985f,
+                                    animationSpec = CycleMotion.springUi()
+                                )) togetherWith
+                                fadeOut(animationSpec = CycleMotion.quickTween())
                         },
                         label = "destination_transition"
                     ) { destination ->
@@ -277,7 +297,9 @@ fun CycleWiseApp(
                                         unknownSourcesLauncher.launch(settingsIntent)
                                     }
                                 },
-                                onDismissUpdate = viewModel::dismissUpdateFromHome
+                                onDismissUpdate = viewModel::dismissUpdateFromHome,
+                                onStartWelcomeSetup = viewModel::startWelcomeSetupFromAwareness,
+                                onDismissWelcomeAwareness = viewModel::dismissWelcomeAwareness
                             )
 
                             AppDestination.SYMPTOMS -> SymptomsScreen(
@@ -342,34 +364,41 @@ private fun EvenlySpacedBottomBar(
     activeContainer: Color,
     onSelect: (AppDestination) -> Unit
 ) {
-    Surface(
+    // Floating translucent pill bar (iOS tab-bar material) instead of a
+    // full-width opaque strip: content scrolls beneath the margins.
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("bottom_nav_bar"),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp
+            .windowInsetsPadding(NavigationBarDefaults.windowInsets)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            HorizontalDivider(
-                thickness = 0.7.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-            )
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("bottom_nav_bar"),
+            shape = RoundedCornerShape(32.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+            shadowElevation = 12.dp,
+            tonalElevation = 0.dp
+        ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .windowInsetsPadding(NavigationBarDefaults.windowInsets)
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 destinations.forEach { dest ->
                     val selected = dest == currentDestination
                     val interaction = remember { MutableInteractionSource() }
+                    val indicatorColor by animateColorAsState(
+                        targetValue = if (selected) activeContainer else Color.Transparent,
+                        animationSpec = CycleMotion.springUi(),
+                        label = "tab_indicator_${dest.name}"
+                    )
                     Column(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .widthIn(min = 68.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(24.dp))
                             .clickable(
                                 interactionSource = interaction,
                                 indication = ripple(bounded = true),
@@ -379,17 +408,17 @@ private fun EvenlySpacedBottomBar(
                             .padding(horizontal = 6.dp, vertical = 4.dp)
                             .testTag("nav_${dest.name.lowercase()}"),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(width = 60.dp, height = 32.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(if (selected) activeContainer else Color.Transparent),
+                                .size(width = 56.dp, height = 30.dp)
+                                .clip(RoundedCornerShape(15.dp))
+                                .background(indicatorColor),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = iconForDestination(dest),
+                                imageVector = iconForDestination(dest, selected),
                                 contentDescription = dest.label,
                                 tint = if (selected) activeAccent else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(22.dp)
@@ -409,11 +438,11 @@ private fun EvenlySpacedBottomBar(
     }
 }
 
-private fun iconForDestination(dest: AppDestination): ImageVector {
+private fun iconForDestination(dest: AppDestination, selected: Boolean = false): ImageVector {
     return when (dest) {
-        AppDestination.TODAY -> Icons.Outlined.Spa
-        AppDestination.SYMPTOMS -> Icons.Outlined.Healing
-        AppDestination.CARE -> Icons.Outlined.FavoriteBorder
-        AppDestination.HORMONES -> Icons.Outlined.ShowChart
+        AppDestination.TODAY -> if (selected) Icons.Filled.Spa else Icons.Outlined.Spa
+        AppDestination.SYMPTOMS -> if (selected) Icons.Filled.Healing else Icons.Outlined.Healing
+        AppDestination.CARE -> if (selected) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder
+        AppDestination.HORMONES -> if (selected) Icons.Filled.ShowChart else Icons.Outlined.ShowChart
     }
 }

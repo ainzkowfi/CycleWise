@@ -10,6 +10,7 @@ import com.example.domain.engine.CycleEngine
 import com.example.domain.engine.SymptomMatcher
 import com.example.domain.model.CervicalFluidType
 import com.example.domain.model.CycleConfiguration
+import com.example.domain.model.CURRENT_WELCOME_SETUP_VERSION
 import com.example.domain.model.CycleGoal
 import com.example.domain.model.DailyInsight
 import com.example.domain.model.HormoneDataPoint
@@ -54,6 +55,11 @@ class CycleRepository(
 
     suspend fun setOnboardingComplete(completed: Boolean) {
         prefsRepo.setOnboardingComplete(completed)
+    }
+
+    /** Records that this install has seen the current guided Welcome Setup. */
+    suspend fun markWelcomeSetupSeen() {
+        prefsRepo.setWelcomeSetupSeenVersion(CURRENT_WELCOME_SETUP_VERSION)
     }
 
     suspend fun setDailyReminder(enabled: Boolean, hour: Int, minute: Int) {

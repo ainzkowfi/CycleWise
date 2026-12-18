@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,12 +39,14 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.outlined.DirectionsRun
 import androidx.compose.material.icons.outlined.Opacity
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,6 +67,8 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -101,6 +106,8 @@ fun TodayScreen(
     onNavigateToSymptoms: (String?) -> Unit,
     onUpdateNow: () -> Unit,
     onDismissUpdate: () -> Unit,
+    onStartWelcomeSetup: () -> Unit = {},
+    onDismissWelcomeAwareness: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val insight = uiState.dailyInsight ?: return
@@ -214,21 +221,52 @@ fun TodayScreen(
                         )
                     }
 
-                    Crossfade(
-                        targetState = insight.phase.id,
-                        animationSpec = tween(300),
-                        label = "hero_illustration",
+                    // Signature phase orb: the cycle-progress ring around the
+                    // spot illustration. Whole-cycle progress, phase-tinted.
+                    Box(
                         modifier = Modifier
-                            .width(120.dp)
-                            .height(110.dp)
-                    ) { phaseId ->
-                        Image(
-                            painter = painterResource(id = illustrationForPhase(phaseId)),
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            alignment = Alignment.BottomEnd,
-                            modifier = Modifier.fillMaxSize()
+                            .size(128.dp)
+                            .testTag("phase_orb"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val cycleProgress =
+                            (insight.cycleDay.toFloat() / insight.cycleLength.toFloat()).coerceIn(0f, 1f)
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val strokeWidth = 7.dp.toPx()
+                            drawCircle(
+                                color = phaseColors.container,
+                                style = Stroke(width = strokeWidth)
+                            )
+                            drawArc(
+                                color = phaseColors.accent,
+                                startAngle = -90f,
+                                sweepAngle = 360f * cycleProgress,
+                                useCenter = false,
+                                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(12.dp)
+                                .clip(CircleShape)
+                                .background(phaseColors.container.copy(alpha = 0.45f))
                         )
+                        Crossfade(
+                            targetState = insight.phase.id,
+                            animationSpec = tween(300),
+                            label = "hero_illustration",
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(18.dp)
+                        ) { phaseId ->
+                            Image(
+                                painter = painterResource(id = illustrationForPhase(phaseId)),
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                     }
                 }
 
@@ -290,6 +328,78 @@ fun TodayScreen(
                     boundaries = boundaries,
                     selectedCycleDay = insight.cycleDay
                 )
+            }
+        }
+
+        // One-time awareness for installs that set up before the guided
+        // Welcome Setup existed: they completed the old setup, so the new
+        // flow would otherwise never appear.
+        if (uiState.showWelcomeAwareness) {
+            item {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = phaseColors.container.copy(alpha = 0.55f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 640.dp)
+                        .testTag("welcome_awareness_card")
+                        .staggeredEntrance(2)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surface),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.MenuBook,
+                                    contentDescription = null,
+                                    tint = phaseColors.accent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "A new guided setup is here",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "A guided setup can walk you through your cycle, name and focus in a few steps. Take a quick look, or keep everything as it is — your cycle stays the same either way.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = onStartWelcomeSetup,
+                                shape = RoundedCornerShape(50.dp),
+                                modifier = Modifier.testTag("welcome_awareness_setup_button")
+                            ) {
+                                Text("Review my cycle")
+                            }
+                            TextButton(
+                                onClick = onDismissWelcomeAwareness,
+                                modifier = Modifier.testTag("welcome_awareness_keep_button")
+                            ) {
+                                Text("Keep my settings")
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -417,12 +527,12 @@ private fun DailyInsightCard(
     modifier: Modifier = Modifier
 ) {
     val phaseColors = phaseColorsFor(insight.phase.id)
+    var detailsExpanded by remember { mutableStateOf(false) }
 
     Surface(
         modifier = modifier.testTag("daily_insight_card"),
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.8.dp, hairline)
+        color = MaterialTheme.colorScheme.surface
     ) {
         Column(
             modifier = Modifier.padding(20.dp),
@@ -456,66 +566,83 @@ private fun DailyInsightCard(
                 }
             }
 
-            Surface(
-                color = phaseColors.container.copy(alpha = 0.55f),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("goal_focus_note")
+            TextButton(
+                onClick = { detailsExpanded = !detailsExpanded },
+                modifier = Modifier.testTag("today_details_toggle")
             ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    GlossaryText(
-                        text = insight.goalFocusNote,
-                        onTermClick = onTermClick,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
+                Text(if (detailsExpanded) "Show less" else "More about today")
+                Spacer(modifier = Modifier.width(6.dp))
+                Icon(
+                    imageVector = if (detailsExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
             }
 
-            if (showCharts) {
-                HorizontalDivider(thickness = 0.7.dp, color = hairline)
+            AnimatedVisibility(visible = detailsExpanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Surface(
+                        color = phaseColors.container.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("goal_focus_note")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            GlossaryText(
+                                text = insight.goalFocusNote,
+                                onTermClick = onTermClick,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
 
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AnimatedHormoneBar(
-                        label = "Estrogen",
-                        targetValue = insight.hormoneLevels.estrogen,
-                        clinicalText = "~${insight.clinicalValues.estradiolPgMl} pg/mL",
-                        barColor = HormoneEstradiolColor
-                    )
-                    AnimatedHormoneBar(
-                        label = "Progesterone",
-                        targetValue = insight.hormoneLevels.progesterone,
-                        clinicalText = "~${insight.clinicalValues.progesteroneNgMl} ng/mL",
-                        barColor = HormoneProgesteroneColor
-                    )
-                    AnimatedHormoneBar(
-                        label = if (insight.hormoneLevels.lh >= 0.8f) "Ovulation surge (LH)" else "Ovulation signal (LH)",
-                        targetValue = insight.hormoneLevels.lh,
-                        clinicalText = "~${insight.clinicalValues.lhIuL} IU/L",
-                        barColor = HormoneLhColor
-                    )
-                    Text(
-                        text = "Modeled from a typical cycle, not lab results.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                    if (showCharts) {
+                        HorizontalDivider(thickness = 0.7.dp, color = hairline)
 
-                TextButton(
-                    onClick = onNavigateToHormones,
-                    modifier = Modifier.testTag("view_hormone_curves_button")
-                ) {
-                    Text("Explore Full Interactive Hormone Chart")
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AnimatedHormoneBar(
+                                label = "Estrogen",
+                                targetValue = insight.hormoneLevels.estrogen,
+                                clinicalText = "~${insight.clinicalValues.estradiolPgMl} pg/mL",
+                                barColor = HormoneEstradiolColor
+                            )
+                            AnimatedHormoneBar(
+                                label = "Progesterone",
+                                targetValue = insight.hormoneLevels.progesterone,
+                                clinicalText = "~${insight.clinicalValues.progesteroneNgMl} ng/mL",
+                                barColor = HormoneProgesteroneColor
+                            )
+                            AnimatedHormoneBar(
+                                label = if (insight.hormoneLevels.lh >= 0.8f) "Ovulation surge (LH)" else "Ovulation signal (LH)",
+                                targetValue = insight.hormoneLevels.lh,
+                                clinicalText = "~${insight.clinicalValues.lhIuL} IU/L",
+                                barColor = HormoneLhColor
+                            )
+                            Text(
+                                text = "Modeled from a typical cycle, not lab results.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        TextButton(
+                            onClick = onNavigateToHormones,
+                            modifier = Modifier.testTag("view_hormone_curves_button")
+                        ) {
+                            Text("Explore Full Interactive Hormone Chart")
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -579,23 +706,40 @@ private fun PhysiologySnapshotCard(
     val bbtShift = if (state.basalBodyTempShiftC > 0) "+${state.basalBodyTempShiftC}°C" else "${state.basalBodyTempShiftC}°C"
     val bbtFormatted = if (insight.loggedBbtCelsius != null) bbtShift else "Est. $bbtShift"
     val kcalFormatted = if (state.metabolismKcalShift > 0) "+${state.metabolismKcalShift} kcal/day" else "Baseline"
+    var expanded by remember { mutableStateOf(false) }
 
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.8.dp, hairline)
+        color = MaterialTheme.colorScheme.surface
     ) {
         Column(
             modifier = Modifier.padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = "Physiology & neurochemistry · phase estimates",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.secondary
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = { expanded = !expanded })
+                    .testTag("physiology_snapshot_toggle"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Physiology & neurochemistry · phase estimates",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = if (expanded) "Hide physiology details" else "Show physiology details",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
+            AnimatedVisibility(visible = expanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -632,6 +776,8 @@ private fun PhysiologySnapshotCard(
                     value = state.primaryNeurotransmitters.joinToString(" · "),
                     modifier = Modifier.weight(1f)
                 )
+            }
+                }
             }
         }
     }
@@ -685,8 +831,7 @@ private fun ExpectedReactionsCard(
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.8.dp, hairline)
+        color = MaterialTheme.colorScheme.surface
     ) {
         Column(
             modifier = Modifier.padding(20.dp),
@@ -749,8 +894,7 @@ private fun PhaseCareLinkCard(
     Surface(
         modifier = modifier.testTag("phase_care_link_card"),
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.8.dp, hairline)
+        color = MaterialTheme.colorScheme.surface
     ) {
         Row(
             modifier = Modifier

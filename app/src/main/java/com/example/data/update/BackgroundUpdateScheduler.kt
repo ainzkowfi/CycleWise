@@ -109,8 +109,15 @@ class UpdateCheckJobService : JobService() {
         activeJob = serviceScope.launch {
             var shouldReschedule = false
             try {
-                val release = GitHubUpdateChecker.checkForUpdate(BuildConfig.VERSION_NAME)
-                UpdatePreferences(applicationContext).saveCheckResult(release)
+                // Only persist completed checks. A failed check leaves any
+                // previously cached update and the last-check time untouched.
+                when (val outcome = GitHubUpdateChecker.checkForUpdateOutcome(BuildConfig.VERSION_NAME)) {
+                    is UpdateCheckOutcome.Newer ->
+                        UpdatePreferences(applicationContext).saveCheckResult(outcome.release)
+                    UpdateCheckOutcome.UpToDate ->
+                        UpdatePreferences(applicationContext).saveCheckResult(null)
+                    is UpdateCheckOutcome.Failed -> Unit
+                }
             } catch (_: Exception) {
                 shouldReschedule = false
             } finally {

@@ -2,9 +2,11 @@ package com.example
 
 import com.example.data.knowledge.PhysiologyKnowledgeBase
 import com.example.data.update.GitHubUpdateChecker
+import com.example.data.update.UpdateCheckOutcome
 import com.example.domain.model.PhaseId
 import com.example.domain.model.QuickMoodChip
 import com.example.domain.model.SubPhaseId
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -27,6 +29,15 @@ class GitHubUpdateCheckerTest {
         assertTrue(GitHubUpdateChecker.isNewerVersion("1.0.9", "v1.1.0"))
         assertFalse(GitHubUpdateChecker.isNewerVersion("1.0.2", "v1.0.2"))
         assertFalse(GitHubUpdateChecker.isNewerVersion("1.1.0", "v1.0.9"))
+    }
+
+    @Test
+    fun `unreachable endpoint reports Failed instead of pretending to be up to date`() = runBlocking {
+        val outcome = GitHubUpdateChecker.checkForUpdateOutcome(
+            currentVersionName = "1.0",
+            endpointUrl = "http://127.0.0.1:1/releases/latest"
+        )
+        assertTrue(outcome is UpdateCheckOutcome.Failed)
     }
 
     @Test

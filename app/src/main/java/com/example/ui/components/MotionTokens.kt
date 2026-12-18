@@ -1,7 +1,9 @@
 package com.example.ui.components
 
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -24,6 +26,12 @@ object CycleMotion {
     fun <T> snappyTween() = tween<T>(durationMillis = SNAPPY_MS, easing = EaseOutExpo)
     fun <T> quickTween() = tween<T>(durationMillis = QUICK_MS, easing = EaseOutExpo)
     fun <T> barTween() = tween<T>(durationMillis = BAR_MS, easing = EaseOutExpo)
+
+    /** Apple-style critically damped spring: graceful settle, no overshoot. */
+    fun <T> springUi() = spring<T>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow
+    )
 }
 
 fun Modifier.pressScale(

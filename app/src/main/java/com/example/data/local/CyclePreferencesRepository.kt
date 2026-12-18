@@ -38,6 +38,7 @@ class CyclePreferencesRepository(private val context: Context) {
         val DAILY_REMINDER_MINUTE = intPreferencesKey("daily_reminder_minute")
         val SHOW_CHARTS = booleanPreferencesKey("show_charts")
         val USER_NAME = stringPreferencesKey("user_name")
+        val WELCOME_SETUP_SEEN_VERSION = intPreferencesKey("welcome_setup_seen_version")
     }
 
     private val defaultLastPeriodStart: SimpleDate
@@ -58,6 +59,7 @@ class CyclePreferencesRepository(private val context: Context) {
         val hormonalBc = prefs[Keys.ON_HORMONAL_BC] ?: false
         val completedOnboarding = prefs[Keys.HAS_COMPLETED_ONBOARDING] ?: false
         val userName = prefs[Keys.USER_NAME] ?: ""
+        val welcomeSetupSeenVersion = prefs[Keys.WELCOME_SETUP_SEEN_VERSION] ?: 0
 
         CycleConfiguration(
             lastPeriodStartDate = savedDate,
@@ -67,7 +69,8 @@ class CyclePreferencesRepository(private val context: Context) {
             primaryGoal = goal,
             onHormonalBirthControl = hormonalBc,
             userName = userName,
-            hasCompletedOnboarding = completedOnboarding
+            hasCompletedOnboarding = completedOnboarding,
+            welcomeSetupSeenVersion = welcomeSetupSeenVersion
         )
     }
 
@@ -111,6 +114,12 @@ class CyclePreferencesRepository(private val context: Context) {
     suspend fun setOnboardingComplete(completed: Boolean) {
         context.cycleDataStore.edit { prefs ->
             prefs[Keys.HAS_COMPLETED_ONBOARDING] = completed
+        }
+    }
+
+    suspend fun setWelcomeSetupSeenVersion(version: Int) {
+        context.cycleDataStore.edit { prefs ->
+            prefs[Keys.WELCOME_SETUP_SEEN_VERSION] = version
         }
     }
 
