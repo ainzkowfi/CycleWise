@@ -34,12 +34,6 @@ val HormoneProgesteroneColor = Color(0xFF7A5980)  // Dusk Plum
 val HormoneLhColor = Color(0xFFC8842E)            // Amber Gold
 val HormoneFshColor = Color(0xFF4E6E58)           // Sage Moss
 
-// Dark Theme Botanical Tokens
-val DarkBark = Color(0xFF1A1513)
-val DarkSurface = Color(0xFF241D1A)
-val DarkSurfaceElevated = Color(0xFF2F2622)
-val DarkParchment = Color(0xFFF2EAE2)
-val DarkWarmMuted = Color(0xFFBBAFA6)
 val TerracottaLight = Color(0xFFE99A90)
 val SageLight = Color(0xFF9AC2A6)
 val AmberLight = Color(0xFFEBB86B)

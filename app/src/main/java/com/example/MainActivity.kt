@@ -27,7 +27,7 @@ class MainActivity : ComponentActivity() {
         )
         launchDestination = intent.toDestination()
         setContent {
-            CycleWiseTheme(darkTheme = false) {
+            CycleWiseTheme() {
                 CycleWiseApp(
                     launchDestination = launchDestination,
                     onLaunchDestinationHandled = { launchDestination = null }
