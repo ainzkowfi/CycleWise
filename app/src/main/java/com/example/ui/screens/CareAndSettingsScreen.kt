@@ -8,9 +8,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -33,10 +35,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.DirectionsRun
-import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -45,12 +46,14 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -60,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -68,13 +72,20 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.R
+import com.example.data.knowledge.GlossaryTerm
+import com.example.data.knowledge.PhysiologyKnowledgeBase
 import com.example.domain.engine.CycleEngine
 import com.example.domain.model.CycleConfiguration
 import com.example.domain.model.CycleGoal
 import com.example.domain.model.SimpleDate
+import com.example.ui.components.GlossaryText
+import com.example.ui.components.CareItemBottomSheet
+import com.example.ui.components.CareSheetItem
 import com.example.ui.theme.phaseColorsFor
+import com.example.ui.components.staggeredEntrance
 import com.example.ui.viewmodel.CycleUiState
 import com.example.ui.viewmodel.UpdateState
 import kotlin.math.roundToInt
@@ -82,17 +93,19 @@ import kotlin.math.roundToInt
 @Composable
 fun CareScreen(
     uiState: CycleUiState,
+    onTermClick: (GlossaryTerm) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val insight = uiState.dailyInsight ?: return
     val phaseColors = phaseColorsFor(insight.phase.id)
     val hairline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
+    var selectedCareItem by remember { mutableStateOf<CareSheetItem?>(null) }
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .testTag("care_lazy_list"),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -100,7 +113,9 @@ fun CareScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 640.dp),
+                    .padding(horizontal = 16.dp)
+                    .widthIn(max = 640.dp)
+                    .staggeredEntrance(0),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
@@ -123,103 +138,302 @@ fun CareScreen(
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
                     .height(180.dp)
                     .widthIn(max = 640.dp)
+                    .staggeredEntrance(1)
             )
         }
 
+        // Phase nutrition & food guide
         item {
-            CareSectionCard(
-                icon = Icons.Outlined.Restaurant,
-                eyebrow = "NOURISHMENT",
-                title = "Supportive Nutrition",
-                accent = MaterialTheme.colorScheme.secondary,
-                hairline = hairline,
-                items = insight.careRecommendation.nutrition,
+            PhaseNutritionSection(
+                guide = PhysiologyKnowledgeBase.nutritionGuideFor(insight.phase.id),
+                onTermClick = onTermClick,
+                onItemClick = { selectedCareItem = it },
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 640.dp)
+                    .staggeredEntrance(2)
             )
         }
 
+        // Phase movement guide
         item {
-            CareSectionCard(
-                icon = Icons.Outlined.DirectionsRun,
-                eyebrow = "MOVEMENT PACING",
-                title = "Body-Aligned Exercise",
-                accent = phaseColors.accent,
-                hairline = hairline,
-                items = insight.careRecommendation.movement,
+            PhaseMovementSection(
+                guide = PhysiologyKnowledgeBase.movementGuideFor(insight.phase.id),
+                onTermClick = onTermClick,
+                onItemClick = { selectedCareItem = it },
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 640.dp)
+                    .staggeredEntrance(3)
             )
         }
 
         item { Spacer(modifier = Modifier.height(10.dp)) }
     }
+
+    selectedCareItem?.let { item ->
+        CareItemBottomSheet(
+            item = item,
+            onTermClick = onTermClick,
+            onDismiss = { selectedCareItem = null }
+        )
+    }
 }
 
 @Composable
-private fun CareSectionCard(
-    icon: ImageVector,
-    eyebrow: String,
-    title: String,
-    accent: Color,
-    hairline: Color,
-    items: List<String>,
+private fun PhaseNutritionSection(
+    guide: PhysiologyKnowledgeBase.PhaseNutritionGuide,
+    onTermClick: (GlossaryTerm) -> Unit,
+    onItemClick: (CareSheetItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.8.dp, hairline)
-    ) {
+    CareBand(modifier = modifier) {
         Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(imageVector = icon, contentDescription = null, tint = accent)
-                Column {
-                    Text(
-                        text = eyebrow,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = accent
-                    )
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium
-                    )
+            Text(
+                text = "PHASE NUTRITION",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary
+            )
+            Text(
+                text = "${guide.phase.name} nourishment",
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            GlossaryText(
+                text = guide.metabolicFocus,
+                onTermClick = onTermClick,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+
+        guide.foodGroups.forEach { group ->
+            CareCategoryHeader(title = group.categoryTitle)
+            group.items.forEachIndexed { index, food ->
+                CareCompactRow(
+                    title = food.name,
+                    tag = food.keyNutrients,
+                    onClick = { onItemClick(CareSheetItem.Food(food, guide.phase.name)) }
+                )
+                if (index != group.items.lastIndex) {
+                    CareRowDivider()
                 }
             }
+        }
 
-            items.forEach { item ->
-                Row(
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .padding(top = 7.dp)
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(accent.copy(alpha = 0.8f))
-                    )
-                    Text(
-                        text = item,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
+            thickness = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+        )
+
+        Text(
+            text = "Foods to Ease Up On",
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 20.dp)
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        guide.foodsToEaseUpOn.forEachIndexed { index, food ->
+            CareCompactRow(
+                title = food.name,
+                tag = null,
+                onClick = {
+                    onItemClick(
+                        CareSheetItem.EaseUp(
+                            title = food.name,
+                            categoryLabel = "Foods to Ease Up On",
+                            explanation = food.whyEaseUp
+                        )
                     )
                 }
+            )
+            if (index != guide.foodsToEaseUpOn.lastIndex) {
+                CareRowDivider()
             }
         }
     }
 }
+
+@Composable
+private fun PhaseMovementSection(
+    guide: PhysiologyKnowledgeBase.PhaseMovementGuide,
+    onTermClick: (GlossaryTerm) -> Unit,
+    onItemClick: (CareSheetItem) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    CareBand(modifier = modifier) {
+        Column(
+            modifier = Modifier.padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "PHASE MOVEMENT",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary
+            )
+            Text(
+                text = "${guide.phase.name} movement",
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            GlossaryText(
+                text = guide.energyFocus,
+                onTermClick = onTermClick,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+
+        guide.movementGroups.forEach { group ->
+            CareCategoryHeader(title = group.categoryTitle)
+            group.items.forEachIndexed { index, movement ->
+                CareCompactRow(
+                    title = movement.name,
+                    tag = movement.intensityAndDuration,
+                    onClick = { onItemClick(CareSheetItem.Movement(movement, guide.phase.name)) }
+                )
+                if (index != group.items.lastIndex) {
+                    CareRowDivider()
+                }
+            }
+        }
+
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
+            thickness = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+        )
+
+        Text(
+            text = "Movements to Ease Up On",
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 20.dp)
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        guide.movementsToEaseUpOn.forEachIndexed { index, movement ->
+            CareCompactRow(
+                title = movement.name,
+                tag = null,
+                onClick = {
+                    onItemClick(
+                        CareSheetItem.EaseUp(
+                            title = movement.name,
+                            categoryLabel = "Movements to Ease Up On",
+                            explanation = movement.whyEaseUp
+                        )
+                    )
+                }
+            )
+            if (index != guide.movementsToEaseUpOn.lastIndex) {
+                CareRowDivider()
+            }
+        }
+    }
+}
+
+@Composable
+private fun CareBand(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val bandColor = MaterialTheme.colorScheme.surfaceContainerLowest
+    Column(modifier = modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(28.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(bandColor.copy(alpha = 0f), bandColor)
+                    )
+                )
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(bandColor),
+            content = content
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(28.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(bandColor, bandColor.copy(alpha = 0f))
+                    )
+                )
+        )
+    }
+}
+
+@Composable
+private fun CareCategoryHeader(title: String) {
+    Text(
+        text = title.uppercase(),
+        style = MaterialTheme.typography.titleSmall.copy(letterSpacing = 0.6.sp),
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp)
+    )
+}
+
+@Composable
+private fun CareRowDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 20.dp),
+        thickness = 0.5.dp,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    )
+}
+
+@Composable
+private fun CareCompactRow(
+    title: String,
+    tag: String?,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (tag != null) {
+                Text(
+                    text = tag,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -231,6 +445,7 @@ fun CycleSettingsBottomSheet(
     showCharts: Boolean,
     onToggleDailyReminder: (Boolean) -> Unit,
     onToggleShowCharts: (Boolean) -> Unit,
+    onUpdateUserName: (String) -> Unit,
     onSave: (
         lastPeriodStart: SimpleDate,
         cycleLength: Int,
@@ -250,6 +465,8 @@ fun CycleSettingsBottomSheet(
     var periodDuration by remember(currentConfig) { mutableIntStateOf(currentConfig.typicalPeriodDuration) }
     var lutealLength by remember(currentConfig) { mutableIntStateOf(currentConfig.averageLutealLength) }
     var primaryGoal by remember(currentConfig) { mutableStateOf(currentConfig.primaryGoal) }
+    var showNameDialog by remember { mutableStateOf(false) }
+    var nameDraft by remember { mutableStateOf("") }
 
     val previewBoundaries = CycleEngine.computeBoundaries(cycleLength, lutealLength, periodDuration)
     val hairline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
@@ -302,6 +519,37 @@ fun CycleSettingsBottomSheet(
                 ) {
                     Text("Welcome Setup")
                 }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable {
+                        nameDraft = currentConfig.userName
+                        showNameDialog = true
+                    }
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Your Name",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        text = "Used for greetings and reminders",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    text = currentConfig.userName.ifBlank { "Not set" },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.testTag("settings_user_name_value")
+                )
             }
 
             Surface(
@@ -564,6 +812,43 @@ fun CycleSettingsBottomSheet(
                 Text("Save Rhythm")
             }
         }
+    }
+
+    if (showNameDialog) {
+        AlertDialog(
+            onDismissRequest = { showNameDialog = false },
+            title = { Text("Your name") },
+            text = {
+                OutlinedTextField(
+                    value = nameDraft,
+                    onValueChange = { nameDraft = it },
+                    singleLine = true,
+                    placeholder = { Text("First name or nickname") },
+                    modifier = Modifier.testTag("settings_name_input")
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onUpdateUserName(nameDraft)
+                        showNameDialog = false
+                    }
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        onUpdateUserName("")
+                        nameDraft = ""
+                        showNameDialog = false
+                    }
+                ) {
+                    Text("Clear")
+                }
+            }
+        )
     }
 }
 

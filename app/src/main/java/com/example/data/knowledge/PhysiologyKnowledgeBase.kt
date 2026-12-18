@@ -572,4 +572,692 @@ object PhysiologyKnowledgeBase {
             }
         }
     }
+
+    // ------------------------------------------------------------------
+    // Phase Nutrition & Food Guide
+    // ------------------------------------------------------------------
+
+    data class PhaseFoodItem(
+        val name: String,
+        val keyNutrients: String,
+        val whyItHelps: String
+    )
+
+    data class FoodCategoryGroup(
+        val categoryTitle: String,
+        val items: List<PhaseFoodItem>
+    )
+
+    data class FoodToLimitItem(
+        val name: String,
+        val whyEaseUp: String
+    )
+
+    data class PhaseNutritionGuide(
+        val phase: CyclePhase,
+        val metabolicFocus: String,
+        val foodGroups: List<FoodCategoryGroup>,
+        val foodsToEaseUpOn: List<FoodToLimitItem>
+    )
+
+    private val nutritionGuides: Map<PhaseId, PhaseNutritionGuide> by lazy {
+        mapOf(
+            PhaseId.MENSTRUAL to PhaseNutritionGuide(
+                phase = getPhase(PhaseId.MENSTRUAL),
+                metabolicFocus = "Your body is shedding the uterine lining, so iron stores dip and energy runs low. Pair iron-rich foods with vitamin C so you absorb more of it, and favor warm, gentle meals that calm uterine contractions instead of spiking your system.",
+                foodGroups = listOf(
+                    FoodCategoryGroup(
+                        categoryTitle = "Proteins & Iron",
+                        items = listOf(
+                            PhaseFoodItem(
+                                name = "Sardines & Bangus (Milkfish)",
+                                keyNutrients = "Iron, Omega-3s & Vitamin D",
+                                whyItHelps = "Small oily fish bring heme iron together with omega-3s, which help soften prostaglandin-driven cramping. The vitamin D and protein also steady your energy on heavier-flow days."
+                            ),
+                            PhaseFoodItem(
+                                name = "Monggo (Mung Beans) & Lentils",
+                                keyNutrients = "Plant Iron, Folate & Fiber",
+                                whyItHelps = "Legumes pair iron with folate, a nutrient your body uses to rebuild the lining. Their fiber also supports steady blood sugar when appetite is wobbly."
+                            ),
+                            PhaseFoodItem(
+                                name = "Eggs",
+                                keyNutrients = "Protein, Choline & B Vitamins",
+                                whyItHelps = "A complete protein that is easy to tolerate, eggs help replenish what bleeding takes out. B vitamins support energy while your body repairs."
+                            ),
+                            PhaseFoodItem(
+                                name = "Lean Beef or Liver (in moderation)",
+                                keyNutrients = "Heme Iron, Zinc & B12",
+                                whyItHelps = "Heme iron absorbs more readily than plant iron, which helps when flow is heavier. Keep portions modest so it stays gentle on digestion."
+                            )
+                        )
+                    ),
+                    FoodCategoryGroup(
+                        categoryTitle = "Greens & Vegetables",
+                        items = listOf(
+                            PhaseFoodItem(
+                                name = "Malunggay (Moringa) & Kangkong",
+                                keyNutrients = "Iron, Vitamin C & Calcium",
+                                whyItHelps = "Leafy greens deliver iron alongside their own vitamin C, the pairing that improves absorption. They are also light enough to eat when appetite is small."
+                            ),
+                            PhaseFoodItem(
+                                name = "Spinach & Swiss Chard",
+                                keyNutrients = "Iron, Folate & Magnesium",
+                                whyItHelps = "Magnesium supports muscle relaxation, which can take the edge off cramps. Folate helps your body rebuild after shedding."
+                            ),
+                            PhaseFoodItem(
+                                name = "Sweet Potato (Kamote)",
+                                keyNutrients = "Complex Carbs, Beta-Carotene & Potassium",
+                                whyItHelps = "Slow carbs top up energy without a crash, and potassium helps balance the sodium that can worsen bloating."
+                            )
+                        )
+                    ),
+                    FoodCategoryGroup(
+                        categoryTitle = "Fruits & Comforting Fats",
+                        items = listOf(
+                            PhaseFoodItem(
+                                name = "Oranges, Guava & Calamansi",
+                                keyNutrients = "Vitamin C & Flavonoids",
+                                whyItHelps = "Vitamin C boosts iron absorption when eaten with iron-rich meals, and the flavonoids bring a bright, soothing lift."
+                            ),
+                            PhaseFoodItem(
+                                name = "Dark Chocolate (70%+ cacao)",
+                                keyNutrients = "Magnesium, Iron & Antioxidants",
+                                whyItHelps = "Magnesium and a little sweetness can ease cramps and mood dips. Let it be a treat, not the meal."
+                            ),
+                            PhaseFoodItem(
+                                name = "Walnuts & Chia Seeds",
+                                keyNutrients = "Omega-3s, Magnesium & Fiber",
+                                whyItHelps = "Omega-3 fats support a calmer inflammatory response, while magnesium may help relax the uterus."
+                            )
+                        )
+                    ),
+                    FoodCategoryGroup(
+                        categoryTitle = "Warm Drinks & Soothers",
+                        items = listOf(
+                            PhaseFoodItem(
+                                name = "Salabat (Fresh Ginger Tea)",
+                                keyNutrients = "Gingerols & Warmth",
+                                whyItHelps = "Ginger has evidence for easing nausea and cramp discomfort, and a warm drink soothes a tight belly."
+                            ),
+                            PhaseFoodItem(
+                                name = "Chamomile Tea",
+                                keyNutrients = "Apigenin & Gentle Sedation",
+                                whyItHelps = "Chamomile is a soft evening soother when cramps make sleep harder. Keep it caffeine-free so it actually helps rest."
+                            ),
+                            PhaseFoodItem(
+                                name = "Warm Bone or Vegetable Broth",
+                                keyNutrients = "Fluids, Glycine & Minerals",
+                                whyItHelps = "Warm broth replenishes fluids and feels comforting when appetite is low, without the load of packaged salty snacks."
+                            )
+                        )
+                    )
+                ),
+                foodsToEaseUpOn = listOf(
+                    FoodToLimitItem(
+                        name = "High-Sodium Packaged Snacks & Instant Noodles",
+                        whyEaseUp = "Salt pulls fluid into your tissues, and retained water is a big part of why the belly feels heavy and bloated now. These foods are also low in the iron and magnesium you actually need."
+                    ),
+                    FoodToLimitItem(
+                        name = "Excess Caffeine & Strong Coffee on an Empty Stomach",
+                        whyEaseUp = "Caffeine constricts blood vessels and bumps cortisol, which can tighten an already-cramping uterus and leave you jittery. With food and in moderation it is usually fine."
+                    ),
+                    FoodToLimitItem(
+                        name = "Heavy Fried & Sugary Foods",
+                        whyEaseUp = "Deep-fried and sugary foods can nudge inflammation and prostaglandin activity, the same messengers behind cramps. They also spike then crash energy when your reserves are already low."
+                    )
+                )
+            ),
+            PhaseId.FOLLICULAR to PhaseNutritionGuide(
+                phase = getPhase(PhaseId.FOLLICULAR),
+                metabolicFocus = "Estrogen is climbing and follicles are maturing, so your body does well with fresh, varied fuel. B vitamins, zinc, probiotics and light complex carbs support follicle health and the steadier energy that comes with this phase.",
+                foodGroups = listOf(
+                    FoodCategoryGroup(
+                        categoryTitle = "Proteins & Seeds",
+                        items = listOf(
+                            PhaseFoodItem(
+                                name = "Pasture-Raised Eggs",
+                                keyNutrients = "Protein, Choline & Vitamin B12",
+                                whyItHelps = "Choline and B12 support the liver as it handles rising estrogen. Eggs are also an easy complete protein while energy returns."
+                            ),
+                            PhaseFoodItem(
+                                name = "Pumpkin Seeds & Flaxseeds",
+                                keyNutrients = "Zinc, Magnesium & Lignans",
+                                whyItHelps = "Zinc supports follicle maturation, while flaxseed lignans help keep estrogen metabolism balanced. Magnesium rounds out the calming minerals."
+                            ),
+                            PhaseFoodItem(
+                                name = "Tofu, Tempeh & Edamame",
+                                keyNutrients = "Plant Protein, Isoflavones & Calcium",
+                                whyItHelps = "Soy foods are protein-rich and gentle on digestion. Their isoflavones bind weakly to estrogen receptors, which research shows is generally safe and supportive."
+                            ),
+                            PhaseFoodItem(
+                                name = "Chicken Breast or White Fish",
+                                keyNutrients = "Lean Protein, B6 & Selenium",
+                                whyItHelps = "Lean protein supports tissue repair and keeps meals satisfying without weighing you down as you get more active."
+                            )
+                        )
+                    ),
+                    FoodCategoryGroup(
+                        categoryTitle = "Crisp Vegetables",
+                        items = listOf(
+                            PhaseFoodItem(
+                                name = "Broccoli & Cauliflower",
+                                keyNutrients = "Fiber, Vitamin C & Sulforaphane",
+                                whyItHelps = "Cruciferous fiber helps your gut clear used hormones, and vitamin C supports collagen and iron uptake."
+                            ),
+                            PhaseFoodItem(
+                                name = "Carrots & Zucchini",
+                                keyNutrients = "Beta-Carotene & Hydration",
+                                whyItHelps = "Beta-carotene is a precursor to vitamin A, which skin and lining cells use as they rebuild."
+                            ),
+                            PhaseFoodItem(
+                                name = "Asparagus & Green Beans",
+                                keyNutrients = "Folate, Fiber & Potassium",
+                                whyItHelps = "Folate matters as the lining rebuilds, and potassium helps keep fluid balance comfortable."
+                            )
+                        )
+                    ),
+                    FoodCategoryGroup(
+                        categoryTitle = "Fruits, Grains & Probiotics",
+                        items = listOf(
+                            PhaseFoodItem(
+                                name = "Rolled Oats & Quinoa",
+                                keyNutrients = "Complex Carbs, Magnesium & Protein",
+                                whyItHelps = "Steady carbs feed stable energy without big glucose swings, and quinoa adds complete protein."
+                            ),
+                            PhaseFoodItem(
+                                name = "Berries & Green Apples",
+                                keyNutrients = "Antioxidants & Pectin Fiber",
+                                whyItHelps = "Antioxidants protect growing follicles from oxidative stress, and pectin feeds friendly gut bacteria."
+                            ),
+                            PhaseFoodItem(
+                                name = "Unsweetened Yogurt or Kefir",
+                                keyNutrients = "Probiotics, Calcium & Protein",
+                                whyItHelps = "Fermented dairy supports gut bacteria that help metabolize estrogen. Choose unsweetened so you skip the sugar crash."
+                            ),
+                            PhaseFoodItem(
+                                name = "Avocado",
+                                keyNutrients = "Healthy Fats, Potassium & B5",
+                                whyItHelps = "Monounsaturated fat helps your body absorb the fat-soluble vitamins from all those vegetables."
+                            )
+                        )
+                    )
+                ),
+                foodsToEaseUpOn = listOf(
+                    FoodToLimitItem(
+                        name = "Heavy, Greasy Late-Night Meals",
+                        whyEaseUp = "As digestion and metabolism shift lighter, late greasy meals can sit heavily and disturb sleep. That sluggish morning can dim the rising energy this phase usually brings."
+                    ),
+                    FoodToLimitItem(
+                        name = "Refined White Sugar & Pastries",
+                        whyEaseUp = "Sharp sugar spikes and crashes are the last thing you want while energy is meant to be steady. They also crowd out the nutrient-dense foods your follicles are using."
+                    ),
+                    FoodToLimitItem(
+                        name = "Alcohol",
+                        whyEaseUp = "Your liver is busy processing newly rising estrogen, and alcohol makes that job slower. Skipping it for now helps keep hormone clearance smooth."
+                    )
+                )
+            ),
+            PhaseId.OVULATORY to PhaseNutritionGuide(
+                phase = getPhase(PhaseId.OVULATORY),
+                metabolicFocus = "Estrogen and LH reach their peak as the egg matures and releases, so this is a window for antioxidants and liver-friendly foods. Protecting the egg and helping your body clear hormones keeps the mid-cycle shift smoother.",
+                foodGroups = listOf(
+                    FoodCategoryGroup(
+                        categoryTitle = "Light Proteins",
+                        items = listOf(
+                            PhaseFoodItem(
+                                name = "Salmon, Tuna & Sardines",
+                                keyNutrients = "Omega-3s, Selenium & Vitamin D",
+                                whyItHelps = "Fatty fish bring anti-inflammatory omega-3s while the egg is at its most vulnerable to oxidative stress. Selenium supports antioxidant defenses."
+                            ),
+                            PhaseFoodItem(
+                                name = "Red Lentils & Chickpeas",
+                                keyNutrients = "Folate, Iron & Fiber",
+                                whyItHelps = "Plant protein with folate supports cell division around ovulation, and fiber helps clear the estrogen peak."
+                            ),
+                            PhaseFoodItem(
+                                name = "Grilled Chicken or Tofu",
+                                keyNutrients = "Lean Protein & Choline",
+                                whyItHelps = "A light protein keeps you satisfied without the heaviness that can accompany mid-cycle sensitivity."
+                            )
+                        )
+                    ),
+                    FoodCategoryGroup(
+                        categoryTitle = "Antioxidant Vegetables",
+                        items = listOf(
+                            PhaseFoodItem(
+                                name = "Bell Peppers & Tomatoes",
+                                keyNutrients = "Vitamin C & Lycopene",
+                                whyItHelps = "Vitamin C is an antioxidant that protects the egg and supports collagen. Tomatoes add lycopene for another antioxidant layer."
+                            ),
+                            PhaseFoodItem(
+                                name = "Cucumber & Leafy Greens",
+                                keyNutrients = "Hydration, Chlorophyll & Folate",
+                                whyItHelps = "High-water vegetables keep hydration easy as cervical mucus changes. Folate supports the fast-dividing cells around the egg."
+                            ),
+                            PhaseFoodItem(
+                                name = "Brussels Sprouts & Cabbage",
+                                keyNutrients = "Fiber, Vitamin K & Antioxidants",
+                                whyItHelps = "Fiber-rich crucifers support the liver pathway that clears used hormones after the peak."
+                            )
+                        )
+                    ),
+                    FoodCategoryGroup(
+                        categoryTitle = "Hydrating Fruits & Healthy Fats",
+                        items = listOf(
+                            PhaseFoodItem(
+                                name = "Papaya & Watermelon",
+                                keyNutrients = "Vitamin C, Water & Beta-Carotene",
+                                whyItHelps = "Juicy fruits hydrate and bring antioxidants, perfect for warmer ovulatory days when body temperature rises slightly."
+                            ),
+                            PhaseFoodItem(
+                                name = "Raspberries & Strawberries",
+                                keyNutrients = "Vitamin C & Ellagic Acid",
+                                whyItHelps = "Berry antioxidants help defend the egg from oxidative stress and add a gentle sweetness."
+                            ),
+                            PhaseFoodItem(
+                                name = "Almonds & Sunflower Seeds",
+                                keyNutrients = "Vitamin E, Magnesium & Zinc",
+                                whyItHelps = "Vitamin E is a fat-soluble antioxidant, and zinc supports the final stages of egg maturation."
+                            )
+                        )
+                    ),
+                    FoodCategoryGroup(
+                        categoryTitle = "Cooling Hydration",
+                        items = listOf(
+                            PhaseFoodItem(
+                                name = "Coconut Water",
+                                keyNutrients = "Electrolytes & Potassium",
+                                whyItHelps = "Light electrolytes replace what you lose as temperature rises slightly around ovulation."
+                            ),
+                            PhaseFoodItem(
+                                name = "Infused Water with Lemon or Calamansi",
+                                keyNutrients = "Hydration & Vitamin C",
+                                whyItHelps = "A little citrus makes plain water easier to drink, and vitamin C adds an antioxidant touch."
+                            ),
+                            PhaseFoodItem(
+                                name = "Peppermint or Green Tea",
+                                keyNutrients = "Menthol & Polyphenols",
+                                whyItHelps = "Peppermint cools and settles the stomach, while green tea polyphenols are gentle antioxidants."
+                            )
+                        )
+                    )
+                ),
+                foodsToEaseUpOn = listOf(
+                    FoodToLimitItem(
+                        name = "Excess Refined Carbohydrates",
+                        whyEaseUp = "Refined carbs spike and crash blood sugar, and mid-cycle energy dips feel worse on that rollercoaster. Whole grains keep the peak smoother."
+                    ),
+                    FoodToLimitItem(
+                        name = "Very Salty Processed Meats",
+                        whyEaseUp = "High sodium encourages puffiness just as you may already feel slightly bloated around ovulation. Less salt keeps that shift quieter."
+                    ),
+                    FoodToLimitItem(
+                        name = "Excess Dairy or Heavy Cream",
+                        whyEaseUp = "For some people, rich dairy around the estrogen peak is linked to more skin congestion. If you notice breakouts mid-cycle, easing up is a simple test."
+                    )
+                )
+            ),
+            PhaseId.LUTEAL to PhaseNutritionGuide(
+                phase = getPhase(PhaseId.LUTEAL),
+                metabolicFocus = "Progesterone rises and insulin sensitivity naturally dips, so blood sugar steadiness matters more than ever. Complex carbs support serotonin, while magnesium and vitamin B6 help take the edge off PMS.",
+                foodGroups = listOf(
+                    FoodCategoryGroup(
+                        categoryTitle = "Complex Carbs (Craving Curbers)",
+                        items = listOf(
+                            PhaseFoodItem(
+                                name = "Kamote (Sweet Potato) & Squash",
+                                keyNutrients = "Slow Carbs, Beta-Carotene & Potassium",
+                                whyItHelps = "Slow carbs steady blood sugar when insulin sensitivity is lower. Potassium helps with water retention."
+                            ),
+                            PhaseFoodItem(
+                                name = "Brown Rice & Steel-Cut Oats",
+                                keyNutrients = "Fiber, Magnesium & B Vitamins",
+                                whyItHelps = "Fiber slows glucose release, and B vitamins support energy and mood as progesterone climbs."
+                            ),
+                            PhaseFoodItem(
+                                name = "Chickpeas & Black Beans",
+                                keyNutrients = "Protein, Fiber & Folate",
+                                whyItHelps = "Legumes pair carbs with protein and fiber, the combination that softens cravings and keeps you full."
+                            )
+                        )
+                    ),
+                    FoodCategoryGroup(
+                        categoryTitle = "Proteins & B6 Sources",
+                        items = listOf(
+                            PhaseFoodItem(
+                                name = "Turkey, Chicken & Tuna",
+                                keyNutrients = "Lean Protein, B6 & Tryptophan",
+                                whyItHelps = "B6 is a cofactor for serotonin production, and tryptophan is serotonin's raw material. Protein keeps meals grounding."
+                            ),
+                            PhaseFoodItem(
+                                name = "Eggs",
+                                keyNutrients = "Choline, Protein & Vitamin D",
+                                whyItHelps = "Easy, complete protein that supports mood and steady energy."
+                            ),
+                            PhaseFoodItem(
+                                name = "Sunflower Seeds & Pistachios",
+                                keyNutrients = "B6, Magnesium & Healthy Fats",
+                                whyItHelps = "A small handful delivers B6 and magnesium together, both linked to calmer PMS."
+                            )
+                        )
+                    ),
+                    FoodCategoryGroup(
+                        categoryTitle = "Magnesium-Rich Foods",
+                        items = listOf(
+                            PhaseFoodItem(
+                                name = "Bananas & Plantains",
+                                keyNutrients = "Potassium, Magnesium & B6",
+                                whyItHelps = "Minerals that support muscle relaxation and help balance sodium."
+                            ),
+                            PhaseFoodItem(
+                                name = "Dark Leafy Greens (Malunggay, Spinach)",
+                                keyNutrients = "Magnesium, Iron & Folate",
+                                whyItHelps = "Magnesium is the mineral most associated with easing cramps and tension, and greens deliver it with iron and folate too."
+                            ),
+                            PhaseFoodItem(
+                                name = "Dark Chocolate (70%+ cacao)",
+                                keyNutrients = "Magnesium & Antioxidants",
+                                whyItHelps = "A square or two brings magnesium and a mood-friendly treat without a sugar load."
+                            )
+                        )
+                    ),
+                    FoodCategoryGroup(
+                        categoryTitle = "Calming Evening Drinks",
+                        items = listOf(
+                            PhaseFoodItem(
+                                name = "Chamomile or Lavender Tea",
+                                keyNutrients = "Apigenin & Linalool",
+                                whyItHelps = "A caffeine-free cup signals wind-down and can soften the late-luteal restlessness that makes sleep harder."
+                            ),
+                            PhaseFoodItem(
+                                name = "Warm Turmeric Milk (Golden Milk)",
+                                keyNutrients = "Curcumin, Calcium & Comfort",
+                                whyItHelps = "Warm, spiced milk is comforting before bed, and curcumin is a gentle anti-inflammatory."
+                            ),
+                            PhaseFoodItem(
+                                name = "Rooibos Tea",
+                                keyNutrients = "Antioxidants & Caffeine-Free Warmth",
+                                whyItHelps = "Rooibos gives you a warm evening ritual without caffeine, which matters more when sleep is fragile."
+                            )
+                        )
+                    )
+                ),
+                foodsToEaseUpOn = listOf(
+                    FoodToLimitItem(
+                        name = "High-Sugar Sweets & Sodas",
+                        whyEaseUp = "Luteal insulin sensitivity is lower, so sugar causes steeper crashes and stronger mood swings. Steady complex carbs satisfy the craving with less rebound."
+                    ),
+                    FoodToLimitItem(
+                        name = "Excess Caffeine",
+                        whyEaseUp = "Caffeine amplifies luteal anxiety, breast tenderness, and sleep disruption. Keep your usual cup early and consider a smaller one after midday."
+                    ),
+                    FoodToLimitItem(
+                        name = "High-Sodium Foods",
+                        whyEaseUp = "Progesterone already slows fluid balance, so salty foods cause noticeable bloating. Herbs, citrus and vinegar flavor food with far less water retention."
+                    )
+                )
+            )
+        )
+    }
+
+    fun nutritionGuideFor(phaseId: PhaseId): PhaseNutritionGuide = nutritionGuides.getValue(phaseId)
+
+
+    // ------------------------------------------------------------------
+    // Phase Movement & Exercise Guide
+    // ------------------------------------------------------------------
+
+    data class PhaseMovementItem(
+        val name: String,
+        val intensityAndDuration: String,
+        val whyItHelps: String
+    )
+
+    data class MovementCategoryGroup(
+        val categoryTitle: String,
+        val items: List<PhaseMovementItem>
+    )
+
+    data class MovementToLimitItem(
+        val name: String,
+        val whyEaseUp: String
+    )
+
+    data class PhaseMovementGuide(
+        val phase: CyclePhase,
+        val energyFocus: String,
+        val movementGroups: List<MovementCategoryGroup>,
+        val movementsToEaseUpOn: List<MovementToLimitItem>
+    )
+
+    private val movementGuides: Map<PhaseId, PhaseMovementGuide> by lazy {
+        mapOf(
+            PhaseId.MENSTRUAL to PhaseMovementGuide(
+                phase = getPhase(PhaseId.MENSTRUAL),
+                energyFocus = "Estrogen and progesterone sit at their lowest baseline while the uterus sheds its lining. Movement should gently improve pelvic blood flow and soothe tension rather than demanding peak output.",
+                movementGroups = listOf(
+                    MovementCategoryGroup(
+                        categoryTitle = "Pelvic & Cramp Relief",
+                        items = listOf(
+                            PhaseMovementItem(
+                                name = "Child's Pose (Balasana)",
+                                intensityAndDuration = "Restorative · 3–5 mins",
+                                whyItHelps = "A soft forward fold lets the lower back and pelvic floor release, which can ease cramp tightness. Slow breathing here also calms the nervous system."
+                            ),
+                            PhaseMovementItem(
+                                name = "Reclined Bound Angle",
+                                intensityAndDuration = "Restorative · 5 mins",
+                                whyItHelps = "Opening the hips while lying down encourages pelvic blood flow without effort. It is a good position when you feel heavy or tired."
+                            ),
+                            PhaseMovementItem(
+                                name = "Cat-Cow Spinal Flow",
+                                intensityAndDuration = "Gentle · 3–5 mins",
+                                whyItHelps = "Slow spinal movement massages the abdomen and can ease lower-back ache. Keep it small and led by the breath."
+                            )
+                        )
+                    ),
+                    MovementCategoryGroup(
+                        categoryTitle = "Gentle Circulation",
+                        items = listOf(
+                            PhaseMovementItem(
+                                name = "Slow 15–20 Min Walk",
+                                intensityAndDuration = "Low Impact · 15–20 mins",
+                                whyItHelps = "Easy walking boosts circulation and endorphins without draining reserves. Fresh air also helps a low mood."
+                            ),
+                            PhaseMovementItem(
+                                name = "Legs-Up-the-Wall",
+                                intensityAndDuration = "Restorative · 5–10 mins",
+                                whyItHelps = "Inverting the legs lightly can relieve heavy, achy legs and invite deep rest. Keep it short if it feels uncomfortable while bleeding."
+                            ),
+                            PhaseMovementItem(
+                                name = "Neck & Shoulder Mobility",
+                                intensityAndDuration = "Gentle · 5 mins",
+                                whyItHelps = "Cramping often brings tension into the shoulders and jaw. Slow rolls release what the uterus is tightening."
+                            )
+                        )
+                    )
+                ),
+                movementsToEaseUpOn = listOf(
+                    MovementToLimitItem(
+                        name = "All-Out HIIT & Sprinting",
+                        whyEaseUp = "It spikes cortisol when baseline energy and iron stores are lowest. Gentle movement serves cramps better than maximal effort right now."
+                    ),
+                    MovementToLimitItem(
+                        name = "Heavy Core Crunches & Planks",
+                        whyEaseUp = "They add uncomfortable intra-abdominal pressure during cramping. Save them for later in the cycle."
+                    ),
+                    MovementToLimitItem(
+                        name = "Deep Inverted Yoga Poses",
+                        whyEaseUp = "They can feel heavy or disorienting while bleeding. Choose supported, upright or lying-down shapes instead."
+                    )
+                )
+            ),
+            PhaseId.FOLLICULAR to PhaseMovementGuide(
+                phase = getPhase(PhaseId.FOLLICULAR),
+                energyFocus = "Rising estrogen increases muscle recovery, coordination, and mental drive. This is an ideal stretch for progressive strength and building cardio stamina.",
+                movementGroups = listOf(
+                    MovementCategoryGroup(
+                        categoryTitle = "Strength & Skill Building",
+                        items = listOf(
+                            PhaseMovementItem(
+                                name = "Squats & Lunges",
+                                intensityAndDuration = "Moderate · 20–30 mins",
+                                whyItHelps = "Larger lower-body movements make the most of improving recovery and coordination. Progress gradually as estrogen climbs."
+                            ),
+                            PhaseMovementItem(
+                                name = "Push-Ups & Rows",
+                                intensityAndDuration = "Moderate · 20 mins",
+                                whyItHelps = "Upper-body strength balances all that lower-body work and supports posture. Rows also open the chest after a period of low energy."
+                            ),
+                            PhaseMovementItem(
+                                name = "Pilates or Barre Sculpt",
+                                intensityAndDuration = "Moderate · 30–40 mins",
+                                whyItHelps = "Controlled, precise movements build stability and mind-muscle connection. That focus feels good when mental clarity returns."
+                            )
+                        )
+                    ),
+                    MovementCategoryGroup(
+                        categoryTitle = "Uplifting Cardio",
+                        items = listOf(
+                            PhaseMovementItem(
+                                name = "Brisk Walk or Light Jog",
+                                intensityAndDuration = "Moderate · 25–35 mins",
+                                whyItHelps = "Steady cardio builds stamina without overreaching. It also keeps mood on an upswing."
+                            ),
+                            PhaseMovementItem(
+                                name = "Dance Cardio or Cycling",
+                                intensityAndDuration = "Moderate–Vigorous · 30 mins",
+                                whyItHelps = "Playful movement matches the rising social energy. Pick music that keeps it fun rather than performative."
+                            ),
+                            PhaseMovementItem(
+                                name = "Dynamic Sun Salutations",
+                                intensityAndDuration = "Moderate · 15–20 mins",
+                                whyItHelps = "Flowing rounds warm the whole body and link breath to movement. It makes a lovely morning reset."
+                            )
+                        )
+                    )
+                ),
+                movementsToEaseUpOn = listOf(
+                    MovementToLimitItem(
+                        name = "Skipping Warm-Ups",
+                        whyEaseUp = "Muscles and tendons still need gradual blood flow before heavier loads. A five-minute ramp prevents the small strains that derail momentum."
+                    ),
+                    MovementToLimitItem(
+                        name = "Back-to-Back High-Volume Days",
+                        whyEaseUp = "High motivation can mask early fatigue before ovulation. Leave one recovery day between hard sessions."
+                    )
+                )
+            ),
+            PhaseId.OVULATORY to PhaseMovementGuide(
+                phase = getPhase(PhaseId.OVULATORY),
+                energyFocus = "Estrogen and testosterone reach their cycle peak, unlocking maximum strength and endurance. Pair that with mindful joint alignment, since peak estrogen slightly softens ligaments.",
+                movementGroups = listOf(
+                    MovementCategoryGroup(
+                        categoryTitle = "Peak Strength & Endurance",
+                        items = listOf(
+                            PhaseMovementItem(
+                                name = "Circuit Training or Lifting",
+                                intensityAndDuration = "Vigorous · 30–45 mins",
+                                whyItHelps = "Strength and power tend to feel best now, so take advantage of a planned hard session. Keep form first as fatigue arrives."
+                            ),
+                            PhaseMovementItem(
+                                name = "Running, Swimming or Cycling",
+                                intensityAndDuration = "Vigorous · 30–45 mins",
+                                whyItHelps = "Endurance capacity is high, making longer efforts feel manageable. Hydrate, since body temperature is starting to rise."
+                            ),
+                            PhaseMovementItem(
+                                name = "Power Vinyasa Yoga",
+                                intensityAndDuration = "Moderate–Vigorous · 30–40 mins",
+                                whyItHelps = "A stronger flow matches the energy peak while still emphasizing alignment."
+                            )
+                        )
+                    ),
+                    MovementCategoryGroup(
+                        categoryTitle = "Social & Expressive",
+                        items = listOf(
+                            PhaseMovementItem(
+                                name = "Hiking or Racket Sports",
+                                intensityAndDuration = "Moderate–Vigorous · 45–60 mins",
+                                whyItHelps = "Social, playful movement fits the outgoing mood. Watch your footing on uneven ground."
+                            ),
+                            PhaseMovementItem(
+                                name = "Upbeat Dance Workouts",
+                                intensityAndDuration = "Moderate · 30 mins",
+                                whyItHelps = "Expression and music pair well with peak confidence. Choose joy over perfection."
+                            )
+                        )
+                    )
+                ),
+                movementsToEaseUpOn = listOf(
+                    MovementToLimitItem(
+                        name = "Uncontrolled Quick Pivots & Plyometrics",
+                        whyEaseUp = "Peak estrogen temporarily increases ligament laxity, raising ankle and knee tweak risk when tired. Land softly and skip max-effort jumping."
+                    ),
+                    MovementToLimitItem(
+                        name = "Training Dehydrated",
+                        whyEaseUp = "Basal body temperature starts rising around ovulation. Sip water before and during, especially in the heat."
+                    )
+                )
+            ),
+            PhaseId.LUTEAL to PhaseMovementGuide(
+                phase = getPhase(PhaseId.LUTEAL),
+                energyFocus = "Rising progesterone elevates resting heart rate and body temperature while lowering insulin sensitivity. Steady strength early on followed by grounding, low-impact movement later prevents PMS burnout.",
+                movementGroups = listOf(
+                    MovementCategoryGroup(
+                        categoryTitle = "Steady Strength (Early Luteal)",
+                        items = listOf(
+                            PhaseMovementItem(
+                                name = "Controlled Resistance Training",
+                                intensityAndDuration = "Moderate · 25–35 mins",
+                                whyItHelps = "Moderate loads maintain strength while respecting a higher resting heart rate. Keep rests a little longer than usual."
+                            ),
+                            PhaseMovementItem(
+                                name = "Mat Pilates & Glute Bridges",
+                                intensityAndDuration = "Low–Moderate · 25–30 mins",
+                                whyItHelps = "Stability-focused work supports the lower back as the body warms up. Bridges activate glutes without spinal load."
+                            ),
+                            PhaseMovementItem(
+                                name = "Incline or Steady Outdoor Walk",
+                                intensityAndDuration = "Low–Moderate · 30 mins",
+                                whyItHelps = "Gravity-fed walking builds gentle endurance and clears the head. An incline adds effort without speed."
+                            )
+                        )
+                    ),
+                    MovementCategoryGroup(
+                        categoryTitle = "Grounding & De-Stress (Late Luteal)",
+                        items = listOf(
+                            PhaseMovementItem(
+                                name = "Yin or Restorative Yoga",
+                                intensityAndDuration = "Gentle · 20–30 mins",
+                                whyItHelps = "Long holds calm the nervous system when PMS tension builds. Props make it accessible."
+                            ),
+                            PhaseMovementItem(
+                                name = "Pigeon or Figure-Four Hip Stretches",
+                                intensityAndDuration = "Gentle · 5–10 mins",
+                                whyItHelps = "Hips hold a lot of tension. Slow stretches can ease lower-back discomfort."
+                            ),
+                            PhaseMovementItem(
+                                name = "Evening Mobility & Deep Breathing",
+                                intensityAndDuration = "Gentle · 10 mins",
+                                whyItHelps = "A short wind-down helps with the sleep changes that come before your period. Slow exhales signal safety."
+                            )
+                        )
+                    )
+                ),
+                movementsToEaseUpOn = listOf(
+                    MovementToLimitItem(
+                        name = "Exhausting All-Out HIIT & Fasted Cardio",
+                        whyEaseUp = "High cortisol spikes in the late luteal phase worsen PMS anxiety, water retention, and sugar cravings. Eat first and keep intensity moderate."
+                    ),
+                    MovementToLimitItem(
+                        name = "Overheating in Hot Rooms",
+                        whyEaseUp = "Progesterone already raises baseline body temperature. A hot room on top of that can leave you dizzy, so hydrate and step out if needed."
+                    )
+                )
+            )
+        )
+    }
+
+    fun movementGuideFor(phaseId: PhaseId): PhaseMovementGuide = movementGuides.getValue(phaseId)
+
 }

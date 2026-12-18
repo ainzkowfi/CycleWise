@@ -1,6 +1,9 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -8,6 +11,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -30,12 +35,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -421,65 +429,89 @@ fun PhaseProportionBar(
     val lCount = (boundaries.lutealRange.last - boundaries.lutealRange.first + 1).coerceAtLeast(1)
 
     Column(modifier = modifier.fillMaxWidth()) {
+        val segments = listOf(
+            Triple(mCount, menstrualColors.accent, selectedCycleDay in boundaries.menstrualRange),
+            Triple(fCount, follicularColors.accent, selectedCycleDay in boundaries.follicularRange),
+            Triple(oCount, ovulatoryColors.accent, selectedCycleDay in boundaries.ovulatoryRange),
+            Triple(lCount, lutealColors.accent, selectedCycleDay in boundaries.lutealRange)
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(8.dp)
-                .clip(RoundedCornerShape(4.dp)),
+                .height(8.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .weight(mCount.toFloat())
-                    .height(8.dp)
-                    .background(
-                        menstrualColors.accent.copy(
-                            alpha = if (selectedCycleDay in boundaries.menstrualRange) 1f else 0.38f
-                        )
-                    )
-            )
-            Box(
-                modifier = Modifier
-                    .weight(fCount.toFloat())
-                    .height(8.dp)
-                    .background(
-                        follicularColors.accent.copy(
-                            alpha = if (selectedCycleDay in boundaries.follicularRange) 1f else 0.38f
-                        )
-                    )
-            )
-            Box(
-                modifier = Modifier
-                    .weight(oCount.toFloat())
-                    .height(8.dp)
-                    .background(
-                        ovulatoryColors.accent.copy(
-                            alpha = if (selectedCycleDay in boundaries.ovulatoryRange) 1f else 0.38f
-                        )
-                    )
-            )
-            Box(
-                modifier = Modifier
-                    .weight(lCount.toFloat())
-                    .height(8.dp)
-                    .background(
-                        lutealColors.accent.copy(
-                            alpha = if (selectedCycleDay in boundaries.lutealRange) 1f else 0.38f
-                        )
-                    )
-            )
+            segments.forEachIndexed { index, (count, color, active) ->
+                val shape = when (index) {
+                    0 -> RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp)
+                    segments.lastIndex -> RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp)
+                    else -> RectangleShape
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(count.toFloat())
+                        .height(8.dp)
+                        .then(if (active) Modifier.shadow(elevation = 4.dp, shape = shape) else Modifier)
+                        .clip(shape)
+                        .background(color.copy(alpha = if (active) 1f else 0.38f))
+                ) {
+                    if (active) {
+                        PhaseRipple(key = selectedCycleDay)
+                    }
+                }
+            }
         }
         Spacer(modifier = Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            PhaseTinyLegend("Period", menstrualColors.accent, selectedCycleDay in boundaries.menstrualRange)
-            PhaseTinyLegend("Follicular", follicularColors.accent, selectedCycleDay in boundaries.follicularRange)
-            PhaseTinyLegend("Ovulation", ovulatoryColors.accent, selectedCycleDay in boundaries.ovulatoryRange)
-            PhaseTinyLegend("Luteal", lutealColors.accent, selectedCycleDay in boundaries.lutealRange)
+            listOf(
+                Triple("Period", menstrualColors.accent, selectedCycleDay in boundaries.menstrualRange),
+                Triple("Follicular", follicularColors.accent, selectedCycleDay in boundaries.follicularRange),
+                Triple("Ovulation", ovulatoryColors.accent, selectedCycleDay in boundaries.ovulatoryRange),
+                Triple("Luteal", lutealColors.accent, selectedCycleDay in boundaries.lutealRange)
+            ).forEach { (label, color, active) ->
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    PhaseTinyLegend(label, color, active)
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun BoxScope.PhaseRipple(key: Int) {
+    val progress = remember { Animatable(1f) }
+    LaunchedEffect(key) {
+        progress.snapTo(0f)
+        progress.animateTo(1f, animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing))
+    }
+    Box(
+        modifier = Modifier
+            .matchParentSize()
+            .drawBehind {
+                val p = progress.value
+                if (p >= 1f) return@drawBehind
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val radius = size.width * (0.2f + p * 0.9f)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.45f * (1f - p)),
+                            Color.White.copy(alpha = 0f)
+                        ),
+                        center = center,
+                        radius = radius
+                    ),
+                    radius = radius,
+                    center = center
+                )
+            }
+    )
 }
 
 @Composable
@@ -496,6 +528,7 @@ private fun PhaseTinyLegend(
         Box(
             modifier = Modifier
                 .size(if (isActive) 8.dp else 6.dp)
+                .shadow(elevation = if (isActive) 3.dp else 0.dp, shape = CircleShape)
                 .clip(CircleShape)
                 .background(if (isActive) color else color.copy(alpha = 0.25f))
         )

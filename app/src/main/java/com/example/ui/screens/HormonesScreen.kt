@@ -47,6 +47,7 @@ import com.example.data.local.SymptomLogEntity
 import com.example.domain.engine.SymptomHistoryStats
 import com.example.ui.components.GlossaryText
 import com.example.ui.components.HormoneCurveCanvas
+import com.example.ui.components.staggeredEntrance
 import com.example.ui.components.Symptom30DayChartCard
 import com.example.ui.theme.HormoneEstradiolColor
 import com.example.ui.theme.HormoneFshColor
@@ -83,7 +84,8 @@ fun HormonesScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 640.dp),
+                    .widthIn(max = 640.dp)
+                    .staggeredEntrance(0),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
@@ -105,7 +107,8 @@ fun HormonesScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 640.dp)
-                    .padding(top = 6.dp),
+                    .padding(top = 6.dp)
+                    .staggeredEntrance(1),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
@@ -130,7 +133,8 @@ fun HormonesScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 640.dp),
+                    .widthIn(max = 640.dp)
+                    .staggeredEntrance(2),
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(0.8.dp, hairline)
@@ -223,7 +227,8 @@ fun HormonesScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 640.dp),
+                    .widthIn(max = 640.dp)
+                    .staggeredEntrance(3),
                 shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(0.8.dp, hairline)

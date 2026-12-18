@@ -80,7 +80,7 @@ data class CycleUiState(
     val appVersionName: String = BuildConfig.VERSION_NAME,
     val updateState: UpdateState = UpdateState.Idle,
     val dailyReminder: DailyReminderSettings = DailyReminderSettings(),
-    val showCharts: Boolean = true
+    val showCharts: Boolean = false
 )
 
 class CycleViewModel(application: Application) : AndroidViewModel(application) {
@@ -374,7 +374,8 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
         lastPeriodStartDate: SimpleDate,
         averageCycleLength: Int,
         typicalPeriodDuration: Int,
-        primaryGoal: CycleGoal
+        primaryGoal: CycleGoal,
+        userName: String = ""
     ) {
         viewModelScope.launch {
             val current = uiState.value.configuration
@@ -387,7 +388,14 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
                 onHormonalBirthControl = current.onHormonalBirthControl,
                 markOnboardingComplete = true
             )
+            repository.updateUserName(userName)
             selectedDayOverride.value = null
+        }
+    }
+
+    fun updateUserName(name: String) {
+        viewModelScope.launch {
+            repository.updateUserName(name)
         }
     }
 

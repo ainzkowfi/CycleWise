@@ -38,7 +38,7 @@ class DailyReminderReceiver : BroadcastReceiver() {
                     primaryGoal = config.primaryGoal,
                     onHormonalBirthControl = config.onHormonalBirthControl
                 )
-                DailyReminderNotifier.show(appContext, insight)
+                DailyReminderNotifier.show(appContext, insight, config.userName)
             } finally {
                 pendingResult.finish()
             }

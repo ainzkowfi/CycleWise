@@ -69,6 +69,7 @@ import com.example.domain.model.SymptomMatchResult
 import com.example.ui.components.CycleMotion
 import com.example.ui.components.GlossaryText
 import com.example.ui.components.pressScale
+import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.phaseColorsFor
 import com.example.ui.viewmodel.CycleUiState
 import kotlinx.coroutines.delay
@@ -117,7 +118,8 @@ fun SymptomsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 640.dp),
+                    .widthIn(max = 640.dp)
+                    .staggeredEntrance(0),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
@@ -137,6 +139,7 @@ fun SymptomsScreen(
                     .fillMaxWidth()
                     .height(120.dp)
                     .widthIn(max = 640.dp)
+                    .staggeredEntrance(1)
             )
         }
 
@@ -149,7 +152,8 @@ fun SymptomsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .widthIn(max = 640.dp)
-                            .testTag("not_menstrual_symptom_card"),
+                            .testTag("not_menstrual_symptom_card")
+                        .staggeredEntrance(2),
                         shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.42f),
                         border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f))
@@ -203,7 +207,8 @@ fun SymptomsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .widthIn(max = 640.dp)
-                            .testTag("general_not_menstrual_notice"),
+                            .testTag("general_not_menstrual_notice")
+                        .staggeredEntrance(2),
                         shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                         border = BorderStroke(0.8.dp, hairline)
@@ -247,6 +252,7 @@ fun SymptomsScreen(
                         .fillMaxWidth()
                         .widthIn(max = 640.dp)
                         .testTag("active_symptoms_accordion_header")
+                        .staggeredEntrance(3)
                 ) {
                     activeMatches.forEachIndexed { index, match ->
                         if (index > 0) {
@@ -279,6 +285,7 @@ fun SymptomsScreen(
                         .fillMaxWidth()
                         .widthIn(max = 640.dp)
                         .testTag("other_symptoms_accordion_header")
+                        .staggeredEntrance(4)
                 ) {
                     otherMatches.forEachIndexed { index, match ->
                         if (index > 0) {

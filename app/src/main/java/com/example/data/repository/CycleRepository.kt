@@ -64,6 +64,10 @@ class CycleRepository(
         prefsRepo.setShowCharts(enabled)
     }
 
+    suspend fun updateUserName(name: String) {
+        prefsRepo.updateUserName(name)
+    }
+
     fun calculateInsightForDate(
         config: CycleConfiguration,
         targetDate: SimpleDate,

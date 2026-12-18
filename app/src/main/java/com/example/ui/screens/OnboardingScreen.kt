@@ -1,6 +1,13 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -9,7 +16,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,27 +23,30 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -46,12 +55,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -59,6 +67,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -68,6 +78,10 @@ import com.example.domain.model.CycleGoal
 import com.example.domain.model.SimpleDate
 import kotlin.math.roundToInt
 
+/**
+ * Five-step guided onboarding: welcome, name, last period date, rhythm, focus.
+ * Every input is optional, and the name never leaves the device.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OnboardingScreen(
@@ -76,7 +90,8 @@ fun OnboardingScreen(
         lastPeriodStartDate: SimpleDate,
         averageCycleLength: Int,
         typicalPeriodDuration: Int,
-        primaryGoal: CycleGoal
+        primaryGoal: CycleGoal,
+        userName: String
     ) -> Unit,
     onSkip: () -> Unit,
     modifier: Modifier = Modifier
@@ -87,6 +102,8 @@ fun OnboardingScreen(
         else today.plusDays(-13)
     }
 
+    var currentStep by rememberSaveable { mutableIntStateOf(0) }
+    var userName by rememberSaveable { mutableStateOf(initialConfig.userName) }
     var selectedDate by remember(initialConfig) { mutableStateOf(defaultStart) }
     var displayYear by remember(initialConfig) { mutableIntStateOf(defaultStart.year) }
     var displayMonth by remember(initialConfig) { mutableIntStateOf(defaultStart.month) }
@@ -103,414 +120,519 @@ fun OnboardingScreen(
     }
     var selectedGoal by remember(initialConfig) { mutableStateOf(initialConfig.primaryGoal) }
 
-    val previewBoundaries = CycleEngine.computeBoundaries(
-        averageCycleLength = cycleLength,
-        averageLutealLength = initialConfig.averageLutealLength,
-        typicalPeriodDuration = periodDuration
-    )
-    val hairline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
+    BackHandler(enabled = currentStep > 0) {
+        currentStep -= 1
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets.safeDrawing,
         containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .testTag("onboarding_lazy_list"),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .imePadding()
+                .padding(horizontal = 24.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // 1. Welcoming Editorial Header (no offline/on-device text)
-            item {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 640.dp),
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.8.dp, hairline)
-                ) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_cycle_botanical_banner),
-                            contentDescription = "CycleWise botanical welcome illustration",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.24f)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .background(
-                                    Brush.horizontalGradient(
-                                        colors = listOf(
-                                            MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-                                            MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                                            MaterialTheme.colorScheme.surface.copy(alpha = 0.60f)
-                                        )
-                                    )
-                                )
-                        )
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "OPTIONAL SETUP",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
-                            Text(
-                                text = "Welcome to CycleWise",
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Share up to four quick optional details so your daily insights, phase timing, and symptom guide fit your real rhythm from Day 1.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
+            if (currentStep > 0) {
+                OnboardingProgressHeader(
+                    step = currentStep,
+                    onBack = { currentStep -= 1 }
+                )
+                Spacer(modifier = Modifier.height(16.dp))
             }
 
-            // 2. Last Period Start Date (Inline Calendar)
-            item {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 640.dp),
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.8.dp, hairline)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.CalendarMonth,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "1. LAST PERIOD START DATE",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = "Selected: ${selectedDate.toDisplayString()}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.testTag("onboarding_selected_date_label")
-                                )
-                            }
-                        }
-
-                        Text(
-                            text = "Anchors Day 1 of your current cycle so your daily guide aligns right away.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            FilterChip(
-                                selected = selectedDate == today,
-                                onClick = {
-                                    selectedDate = today
-                                    displayYear = today.year
-                                    displayMonth = today.month
-                                },
-                                label = { Text("Started today") },
-                                modifier = Modifier.testTag("onboarding_today_date_chip")
-                            )
-                            val fallbackTwoWeeks = today.plusDays(-13)
-                            FilterChip(
-                                selected = selectedDate == fallbackTwoWeeks,
-                                onClick = {
-                                    selectedDate = fallbackTwoWeeks
-                                    displayYear = fallbackTwoWeeks.year
-                                    displayMonth = fallbackTwoWeeks.month
-                                },
-                                label = { Text("Not sure (~2 wks ago)") },
-                                modifier = Modifier.testTag("onboarding_default_date_chip")
-                            )
-                        }
-
-                        HorizontalDivider(thickness = 0.7.dp, color = hairline)
-
-                        InlineMonthCalendar(
-                            year = displayYear,
-                            month = displayMonth,
-                            selectedDate = selectedDate,
-                            maxDate = today,
-                            onPrevMonth = {
-                                if (displayMonth == 1) {
-                                    displayYear -= 1
-                                    displayMonth = 12
-                                } else {
-                                    displayMonth -= 1
-                                }
-                            },
-                            onNextMonth = {
-                                val (nextY, nextM) = if (displayMonth == 12) {
-                                    displayYear + 1 to 1
-                                } else {
-                                    displayYear to displayMonth + 1
-                                }
-                                if (nextY < today.year || (nextY == today.year && nextM <= today.month)) {
-                                    displayYear = nextY
-                                    displayMonth = nextM
-                                }
-                            },
-                            onSelectDate = { date ->
-                                selectedDate = date
-                            }
-                        )
+            AnimatedContent(
+                targetState = currentStep,
+                transitionSpec = {
+                    if (targetState > initialState) {
+                        (slideInHorizontally(animationSpec = tween(280)) { it / 3 } + fadeIn(tween(280))) togetherWith
+                            (slideOutHorizontally(animationSpec = tween(280)) { -it / 3 } + fadeOut(tween(180)))
+                    } else {
+                        (slideInHorizontally(animationSpec = tween(280)) { -it / 3 } + fadeIn(tween(280))) togetherWith
+                            (slideOutHorizontally(animationSpec = tween(280)) { it / 3 } + fadeOut(tween(180)))
                     }
-                }
-            }
+                },
+                label = "onboarding_step",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) { step ->
+                when (step) {
+                    0 -> WelcomeStep(onGetStarted = { currentStep = 1 })
 
-            // 3. Cycle Length & Period Duration Sliders
-            item {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 640.dp),
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.8.dp, hairline)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "2. Typical Cycle Length",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "$cycleLength days",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Text(
-                                text = "Scales your follicular phase dynamically instead of assuming 28 days.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Slider(
-                                value = cycleLength.toFloat(),
-                                onValueChange = { cycleLength = it.roundToInt() },
-                                valueRange = CycleEngine.MIN_CYCLE_LENGTH.toFloat()..35f,
-                                steps = 35 - CycleEngine.MIN_CYCLE_LENGTH - 1,
-                                modifier = Modifier.testTag("onboarding_cycle_length_slider")
-                            )
+                    1 -> NameStep(
+                        userName = userName,
+                        onNameChange = { userName = it },
+                        onContinue = { currentStep = 2 },
+                        onSkip = {
+                            userName = ""
+                            currentStep = 2
                         }
+                    )
 
-                        HorizontalDivider(thickness = 0.7.dp, color = hairline)
-
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "3. Typical Period Duration",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "$periodDuration days",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.secondary,
-                                    fontWeight = FontWeight.Bold
-                                )
+                    2 -> DateStep(
+                        today = today,
+                        selectedDate = selectedDate,
+                        displayYear = displayYear,
+                        displayMonth = displayMonth,
+                        onPrevMonth = {
+                            if (displayMonth == 1) {
+                                displayYear -= 1
+                                displayMonth = 12
+                            } else {
+                                displayMonth -= 1
                             }
-                            Text(
-                                text = "Sets how long the Menstrual phase stays active before transitioning to Follicular.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Slider(
-                                value = periodDuration.toFloat(),
-                                onValueChange = { periodDuration = it.roundToInt() },
-                                valueRange = CycleEngine.MIN_PERIOD_DURATION.toFloat()..CycleEngine.MAX_PERIOD_DURATION.toFloat(),
-                                steps = CycleEngine.MAX_PERIOD_DURATION - CycleEngine.MIN_PERIOD_DURATION - 1,
-                                modifier = Modifier.testTag("onboarding_period_duration_slider")
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 4. Primary Goal / Focus
-            item {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 640.dp),
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.8.dp, hairline)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = "4. PRIMARY GOAL / FOCUS",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = "Personalizes your daily card highlights. You can change this anytime.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        CycleGoal.entries.forEach { goal ->
-                            val isSelected = selectedGoal == goal
-                            Surface(
-                                onClick = { selectedGoal = goal },
-                                shape = MaterialTheme.shapes.small,
-                                color = if (isSelected) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                                },
-                                border = BorderStroke(
-                                    width = if (isSelected) 1.2.dp else 0.7.dp,
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else hairline
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("onboarding_goal_${goal.name.lowercase()}")
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        Text(
-                                            text = goal.title,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = goal.subtitle,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    if (isSelected) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Check,
-                                            contentDescription = "Selected goal",
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 5. Live Rhythm Preview & Actions
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 640.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.50f),
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "Preview: Ovulation ~Day ${previewBoundaries.predictedOvulationDay} · " +
-                                "Menstrual Days 1–${previewBoundaries.periodDuration} · " +
-                                "Follicular Days ${previewBoundaries.follicularRange.first}–${previewBoundaries.follicularRange.last}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier
-                                .padding(12.dp)
-                                .testTag("onboarding_live_preview")
-                        )
-                    }
-
-                    Button(
-                        onClick = {
-                            onComplete(
-                                selectedDate,
-                                cycleLength,
-                                periodDuration,
-                                selectedGoal
-                            )
                         },
-                        shape = RoundedCornerShape(50.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 50.dp)
-                            .testTag("onboarding_complete_button")
-                    ) {
-                        Text(
-                            text = "Personalize My Guide",
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                    }
+                        onNextMonth = {
+                            if (displayMonth == 12) {
+                                displayYear += 1
+                                displayMonth = 1
+                            } else {
+                                displayMonth += 1
+                            }
+                        },
+                        onQuickSelect = { date ->
+                            selectedDate = date
+                            displayYear = date.year
+                            displayMonth = date.month
+                        },
+                        onSelectDate = { selectedDate = it },
+                        onContinue = { currentStep = 3 }
+                    )
 
-                    TextButton(
-                        onClick = onSkip,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("onboarding_skip_button")
-                    ) {
-                        Text("Skip for now")
-                    }
+                    3 -> RhythmStep(
+                        cycleLength = cycleLength,
+                        onCycleLengthChange = { cycleLength = it },
+                        periodDuration = periodDuration,
+                        onPeriodDurationChange = { periodDuration = it },
+                        onContinue = { currentStep = 4 }
+                    )
+
+                    else -> FocusStep(
+                        selectedGoal = selectedGoal,
+                        onGoalChange = { selectedGoal = it },
+                        onFinish = {
+                            onComplete(selectedDate, cycleLength, periodDuration, selectedGoal, userName)
+                        },
+                        onSkip = onSkip
+                    )
                 }
             }
-
-            item { Spacer(modifier = Modifier.height(12.dp)) }
         }
     }
 }
+
+@Composable
+private fun OnboardingProgressHeader(
+    step: Int,
+    onBack: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 640.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.testTag("onboarding_back_button")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = "Back"
+                )
+            }
+            Text(
+                text = "STEP $step OF 4",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        LinearProgressIndicator(
+            progress = { step / 4f },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp)),
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun WelcomeStep(onGetStarted: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Spacer(modifier = Modifier.weight(0.4f))
+        Image(
+            painter = painterResource(id = R.drawable.undraw_woman),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(220.dp)
+        )
+        Text(
+            text = "Welcome to CycleWise",
+            style = MaterialTheme.typography.headlineLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = "A calm, private guide to your cycle. Everything is calculated on your device: no account, no sign-up, and your details never leave your phone.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        Button(
+            onClick = onGetStarted,
+            shape = RoundedCornerShape(50.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .testTag("onboarding_get_started_button")
+        ) {
+            Text("Get Started", style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+@Composable
+private fun NameStep(
+    userName: String,
+    onNameChange: (String) -> Unit,
+    onContinue: () -> Unit,
+    onSkip: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = "PERSONALIZE",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary
+            )
+            Text(
+                text = "What should we call you?",
+                style = MaterialTheme.typography.headlineLarge,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = "A first name or nickname is enough. It stays on this device and you can change it anytime.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedTextField(
+                value = userName,
+                onValueChange = onNameChange,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("onboarding_name_input"),
+                placeholder = { Text("First name or nickname (optional)") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Words,
+                    imeAction = ImeAction.Next
+                ),
+                keyboardActions = KeyboardActions(onNext = { onContinue() })
+            )
+        }
+        Button(
+            onClick = onContinue,
+            shape = RoundedCornerShape(50.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .testTag("onboarding_name_continue")
+        ) {
+            Text("Continue")
+        }
+        TextButton(
+            onClick = onSkip,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("onboarding_name_skip")
+        ) {
+            Text("Skip for now")
+        }
+    }
+}
+
+@Composable
+private fun DateStep(
+    today: SimpleDate,
+    selectedDate: SimpleDate,
+    displayYear: Int,
+    displayMonth: Int,
+    onPrevMonth: () -> Unit,
+    onNextMonth: () -> Unit,
+    onQuickSelect: (SimpleDate) -> Unit,
+    onSelectDate: (SimpleDate) -> Unit,
+    onContinue: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = "YOUR CYCLE",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary
+            )
+            Text(
+                text = "When did your last period start?",
+                style = MaterialTheme.typography.headlineLarge,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = "An estimate is completely fine. You can update this anytime.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val twoWeeksAgo = today.plusDays(-13)
+                FilterChip(
+                    selected = selectedDate == today,
+                    onClick = { onQuickSelect(today) },
+                    label = { Text("Started today") },
+                    modifier = Modifier.testTag("onboarding_today_date_chip")
+                )
+                FilterChip(
+                    selected = selectedDate == twoWeeksAgo,
+                    onClick = { onQuickSelect(twoWeeksAgo) },
+                    label = { Text("Not sure (~2 wks ago)") },
+                    modifier = Modifier.testTag("onboarding_default_date_chip")
+                )
+            }
+
+            InlineMonthCalendar(
+                year = displayYear,
+                month = displayMonth,
+                selectedDate = selectedDate,
+                maxDate = today,
+                onPrevMonth = onPrevMonth,
+                onNextMonth = onNextMonth,
+                onSelectDate = onSelectDate
+            )
+        }
+        Button(
+            onClick = onContinue,
+            shape = RoundedCornerShape(50.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .testTag("onboarding_date_continue")
+        ) {
+            Text("Continue")
+        }
+    }
+}
+
+@Composable
+private fun RhythmStep(
+    cycleLength: Int,
+    onCycleLengthChange: (Int) -> Unit,
+    periodDuration: Int,
+    onPeriodDurationChange: (Int) -> Unit,
+    onContinue: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = "RHYTHM",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary
+            )
+            Text(
+                text = "What is your typical cycle rhythm?",
+                style = MaterialTheme.typography.headlineLarge,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = "These only tune your predictions. Most cycles are 24 to 35 days, and you can adjust this later.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            RhythmSlider(
+                title = "Cycle length",
+                valueText = "$cycleLength days",
+                value = cycleLength.toFloat(),
+                valueRange = CycleEngine.MIN_CYCLE_LENGTH.toFloat()..35f,
+                steps = 35 - CycleEngine.MIN_CYCLE_LENGTH - 1,
+                onValueChange = { onCycleLengthChange(it.roundToInt()) },
+                tag = "onboarding_cycle_length_slider"
+            )
+
+            RhythmSlider(
+                title = "Period length",
+                valueText = "$periodDuration days",
+                value = periodDuration.toFloat(),
+                valueRange = CycleEngine.MIN_PERIOD_DURATION.toFloat()..CycleEngine.MAX_PERIOD_DURATION.toFloat(),
+                steps = CycleEngine.MAX_PERIOD_DURATION - CycleEngine.MIN_PERIOD_DURATION - 1,
+                onValueChange = { onPeriodDurationChange(it.roundToInt()) },
+                tag = "onboarding_period_duration_slider"
+            )
+        }
+        Button(
+            onClick = onContinue,
+            shape = RoundedCornerShape(50.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .testTag("onboarding_rhythm_continue")
+        ) {
+            Text("Continue")
+        }
+    }
+}
+
+@Composable
+private fun RhythmSlider(
+    title: String,
+    valueText: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    onValueChange: (Float) -> Unit,
+    tag: String
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            steps = steps,
+            modifier = Modifier.testTag(tag)
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FocusStep(
+    selectedGoal: CycleGoal,
+    onGoalChange: (CycleGoal) -> Unit,
+    onFinish: () -> Unit,
+    onSkip: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = "TAILOR YOUR CARE",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary
+            )
+            Text(
+                text = "What brings you to CycleWise?",
+                style = MaterialTheme.typography.headlineLarge,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = "This shapes the highlights on your daily card. You can change it anytime.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CycleGoal.entries.forEach { goal ->
+                    FilterChip(
+                        selected = selectedGoal == goal,
+                        onClick = { onGoalChange(goal) },
+                        label = { Text(goal.badgeLabel) },
+                        shape = RoundedCornerShape(50.dp),
+                        modifier = Modifier.testTag("onboarding_goal_${goal.name.lowercase()}")
+                    )
+                }
+            }
+
+            Text(
+                text = "Private by design: your name and cycle details stay on your device. CycleWise is educational and not medical advice.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Button(
+            onClick = onFinish,
+            shape = RoundedCornerShape(50.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .testTag("onboarding_finish_button")
+        ) {
+            Text("Finish Setup")
+        }
+        TextButton(
+            onClick = onSkip,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Skip for now")
+        }
+    }
+}
+
 
 @Composable
 private fun InlineMonthCalendar(

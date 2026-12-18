@@ -37,6 +37,7 @@ class CyclePreferencesRepository(private val context: Context) {
         val DAILY_REMINDER_HOUR = intPreferencesKey("daily_reminder_hour")
         val DAILY_REMINDER_MINUTE = intPreferencesKey("daily_reminder_minute")
         val SHOW_CHARTS = booleanPreferencesKey("show_charts")
+        val USER_NAME = stringPreferencesKey("user_name")
     }
 
     private val defaultLastPeriodStart: SimpleDate
@@ -56,6 +57,7 @@ class CyclePreferencesRepository(private val context: Context) {
         } ?: CycleGoal.UNDERSTANDING_BODY
         val hormonalBc = prefs[Keys.ON_HORMONAL_BC] ?: false
         val completedOnboarding = prefs[Keys.HAS_COMPLETED_ONBOARDING] ?: false
+        val userName = prefs[Keys.USER_NAME] ?: ""
 
         CycleConfiguration(
             lastPeriodStartDate = savedDate,
@@ -64,6 +66,7 @@ class CyclePreferencesRepository(private val context: Context) {
             averageLutealLength = lutealLen,
             primaryGoal = goal,
             onHormonalBirthControl = hormonalBc,
+            userName = userName,
             hasCompletedOnboarding = completedOnboarding
         )
     }
@@ -128,12 +131,18 @@ class CyclePreferencesRepository(private val context: Context) {
     }
 
     val showChartsFlow: Flow<Boolean> = context.cycleDataStore.data.map { prefs ->
-        prefs[Keys.SHOW_CHARTS] ?: true
+        prefs[Keys.SHOW_CHARTS] ?: false
     }
 
     suspend fun setShowCharts(enabled: Boolean) {
         context.cycleDataStore.edit { prefs ->
             prefs[Keys.SHOW_CHARTS] = enabled
+        }
+    }
+
+    suspend fun updateUserName(name: String) {
+        context.cycleDataStore.edit { prefs ->
+            prefs[Keys.USER_NAME] = name.trim()
         }
     }
 }

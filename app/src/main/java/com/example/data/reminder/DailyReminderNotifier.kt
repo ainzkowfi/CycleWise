@@ -19,7 +19,7 @@ object DailyReminderNotifier {
     const val EXTRA_DESTINATION = "destination"
     private const val NOTIFICATION_ID = 7301
 
-    fun show(context: Context, insight: DailyInsight) {
+    fun show(context: Context, insight: DailyInsight, userName: String = "") {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(
                 context,
@@ -50,7 +50,17 @@ object DailyReminderNotifier {
             "How are you feeling right now?"
         }
 
-        val title = "Day ${insight.cycleDay} · $phaseName"
+        val title = if (userName.isNotBlank()) {
+            val greeting = when (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) {
+                in 5..11 -> "Good morning"
+                in 12..16 -> "Good afternoon"
+                in 17..20 -> "Good evening"
+                else -> "Hello"
+            }
+            "$greeting, ${userName.trim()}"
+        } else {
+            "Day ${insight.cycleDay} · $phaseName"
+        }
         val shortText = "${insight.daysUntilNextPeriod} days until your next period. $feelingLine Tap to log it."
         val longText = buildString {
             append("You're in your ${phaseName.lowercase()}, day ${insight.cycleDay} of ${insight.cycleLength}.")

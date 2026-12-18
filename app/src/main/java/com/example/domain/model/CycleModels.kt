@@ -320,5 +320,6 @@ data class CycleConfiguration(
     val averageLutealLength: Int = 13,
     val primaryGoal: CycleGoal = CycleGoal.UNDERSTANDING_BODY,
     val onHormonalBirthControl: Boolean = false,
+    val userName: String = "",
     val hasCompletedOnboarding: Boolean = false
 )
