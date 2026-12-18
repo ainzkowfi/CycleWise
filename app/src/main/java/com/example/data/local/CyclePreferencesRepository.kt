@@ -36,6 +36,7 @@ class CyclePreferencesRepository(private val context: Context) {
         val DAILY_REMINDER_ENABLED = booleanPreferencesKey("daily_reminder_enabled")
         val DAILY_REMINDER_HOUR = intPreferencesKey("daily_reminder_hour")
         val DAILY_REMINDER_MINUTE = intPreferencesKey("daily_reminder_minute")
+        val SHOW_CHARTS = booleanPreferencesKey("show_charts")
     }
 
     private val defaultLastPeriodStart: SimpleDate
@@ -123,6 +124,16 @@ class CyclePreferencesRepository(private val context: Context) {
             prefs[Keys.DAILY_REMINDER_ENABLED] = enabled
             prefs[Keys.DAILY_REMINDER_HOUR] = hour.coerceIn(0, 23)
             prefs[Keys.DAILY_REMINDER_MINUTE] = minute.coerceIn(0, 59)
+        }
+    }
+
+    val showChartsFlow: Flow<Boolean> = context.cycleDataStore.data.map { prefs ->
+        prefs[Keys.SHOW_CHARTS] ?: true
+    }
+
+    suspend fun setShowCharts(enabled: Boolean) {
+        context.cycleDataStore.edit { prefs ->
+            prefs[Keys.SHOW_CHARTS] = enabled
         }
     }
 }

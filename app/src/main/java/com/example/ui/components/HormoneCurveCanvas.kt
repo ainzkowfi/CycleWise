@@ -144,27 +144,9 @@ fun HormoneCurveCanvas(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "D${activePoint.cycleDay}",
+                        text = "Day ${activePoint.cycleDay}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = "E2 ${activePoint.clinical.estradiolPgMl}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                        maxLines = 1
-                    )
-                    Text(
-                        text = "P4 ${activePoint.clinical.progesteroneNgMl}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                        maxLines = 1
-                    )
-                    Text(
-                        text = "LH ${activePoint.clinical.lhIuL}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
                         maxLines = 1
                     )
                 }

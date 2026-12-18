@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -58,15 +59,19 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -77,7 +82,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
+import com.example.data.knowledge.GlossaryTerm
 import com.example.domain.model.PhaseId
+import com.example.ui.components.GlossaryBottomSheet
 import com.example.ui.screens.CareScreen
 import com.example.ui.screens.CycleSettingsBottomSheet
 import com.example.ui.screens.HormonesScreen
@@ -88,7 +95,6 @@ import com.example.ui.theme.NewsreaderFontFamily
 import com.example.ui.theme.phaseColorsFor
 import com.example.ui.viewmodel.AppDestination
 import com.example.ui.viewmodel.CycleViewModel
-import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
@@ -103,7 +109,7 @@ fun CycleWiseApp(
     val lifecycleOwner = LocalLifecycleOwner.current
     var currentDestination by rememberSaveable { mutableStateOf(AppDestination.TODAY) }
     val snackbarHostState = remember { SnackbarHostState() }
-    val coroutineScope = rememberCoroutineScope()
+    var activeGlossaryTerm by remember { mutableStateOf<GlossaryTerm?>(null) }
 
     LaunchedEffect(launchDestination) {
         if (launchDestination != null) {
@@ -150,16 +156,64 @@ fun CycleWiseApp(
         currentDestination = AppDestination.TODAY
     }
 
+    // The Chart tab only exists while charts are enabled in settings.
+    val visibleDestinations = AppDestination.entries.filter {
+        uiState.showCharts || it != AppDestination.HORMONES
+    }
+    LaunchedEffect(uiState.showCharts) {
+        if (!uiState.showCharts && currentDestination == AppDestination.HORMONES) {
+            currentDestination = AppDestination.TODAY
+        }
+    }
+
     val activePhase = uiState.dailyInsight?.phase?.id ?: PhaseId.FOLLICULAR
     val phaseColors = phaseColorsFor(activePhase)
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
         val useRail = maxWidth >= 600.dp
+
+        // Ambient botanical backdrop for Today: full bleed to the screen edges and status bar.
+        if (currentDestination == AppDestination.TODAY) {
+            Image(
+                painter = painterResource(id = R.drawable.img_cycle_botanical_banner),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(maxHeight * 0.45f)
+                    .align(Alignment.TopCenter)
+                    .alpha(0.5f)
+                    .blur(10.dp)
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(maxHeight * 0.45f)
+                    .align(Alignment.TopCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                MaterialTheme.colorScheme.background.copy(alpha = 0.10f),
+                                MaterialTheme.colorScheme.background.copy(alpha = 0.55f),
+                                MaterialTheme.colorScheme.background
+                            )
+                        )
+                    )
+            )
+        }
 
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             contentWindowInsets = WindowInsets.safeDrawing,
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = if (currentDestination == AppDestination.TODAY) {
+                Color.Transparent
+            } else {
+                MaterialTheme.colorScheme.background
+            },
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             topBar = {
                 CenterAlignedTopAppBar(
@@ -187,7 +241,11 @@ fun CycleWiseApp(
                         }
                     },
                     colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background
+                        containerColor = if (currentDestination == AppDestination.TODAY) {
+                            Color.Transparent
+                        } else {
+                            MaterialTheme.colorScheme.background
+                        }
                     )
                 )
             },
@@ -195,6 +253,7 @@ fun CycleWiseApp(
                 if (!useRail) {
                     EvenlySpacedBottomBar(
                         currentDestination = currentDestination,
+                        destinations = visibleDestinations,
                         activeAccent = phaseColors.accent,
                         activeContainer = phaseColors.container,
                         onSelect = { currentDestination = it }
@@ -213,7 +272,7 @@ fun CycleWiseApp(
                         containerColor = MaterialTheme.colorScheme.surface
                     ) {
                         Spacer(modifier = Modifier.weight(0.15f))
-                        AppDestination.entries.forEach { dest ->
+                        visibleDestinations.forEach { dest ->
                             val selected = dest == currentDestination
                             NavigationRailItem(
                                 selected = selected,
@@ -248,6 +307,8 @@ fun CycleWiseApp(
                         when (destination) {
                             AppDestination.TODAY -> TodayScreen(
                                 uiState = uiState,
+                                showCharts = uiState.showCharts,
+                                onTermClick = { activeGlossaryTerm = it },
                                 onNavigateToHormones = { currentDestination = AppDestination.HORMONES },
                                 onNavigateToSymptoms = { query ->
                                     if (!query.isNullOrBlank()) {
@@ -255,9 +316,6 @@ fun CycleWiseApp(
                                     }
                                     currentDestination = AppDestination.SYMPTOMS
                                 },
-                                onLogBbt = viewModel::logDailyBbt,
-                                onLogCervicalFluid = viewModel::logCervicalFluid,
-                                onToggleHormonalBc = viewModel::toggleHormonalBirthControl,
                                 onUpdateNow = {
                                     viewModel.startUpdateDownload { settingsIntent ->
                                         unknownSourcesLauncher.launch(settingsIntent)
@@ -268,35 +326,18 @@ fun CycleWiseApp(
 
                             AppDestination.SYMPTOMS -> SymptomsScreen(
                                 uiState = uiState,
-                                onQueryChange = viewModel::updateSymptomQuery,
-                                onLogSymptom = { match ->
-                                    viewModel.logSymptom(match)
-                                    coroutineScope.launch {
-                                        snackbarHostState.showSnackbar(
-                                            message = "Logged \"${match.symptom.symptom}\" for Day ${uiState.selectedCycleDay}"
-                                        )
-                                    }
-                                }
+                                onTermClick = { activeGlossaryTerm = it }
                             )
 
                             AppDestination.CARE -> CareScreen(
-                                uiState = uiState,
-                                onOpenSettings = viewModel::openSettings,
-                                onCheckForUpdates = { viewModel.checkForUpdates(isManual = true) },
-                                onToggleDailyReminder = viewModel::setDailyReminderEnabled,
-                                onUpdateNow = {
-                                    viewModel.startUpdateDownload { settingsIntent ->
-                                        unknownSourcesLauncher.launch(settingsIntent)
-                                    }
-                                }
+                                uiState = uiState
                             )
 
                             AppDestination.HORMONES -> HormonesScreen(
                                 uiState = uiState,
+                                onTermClick = { activeGlossaryTerm = it },
                                 onSelectDay = viewModel::selectCycleDay,
-                                onToggleHormone = viewModel::toggleHormoneVisibility,
-                                onDeleteLog = viewModel::deleteSymptomLog,
-                                onOpenSymptoms = { currentDestination = AppDestination.SYMPTOMS }
+                                onToggleHormone = viewModel::toggleHormoneVisibility
                             )
                         }
                     }
@@ -309,6 +350,10 @@ fun CycleWiseApp(
                 currentConfig = uiState.configuration,
                 appVersionName = uiState.appVersionName,
                 updateState = uiState.updateState,
+                dailyReminderEnabled = uiState.dailyReminder.enabled,
+                showCharts = uiState.showCharts,
+                onToggleDailyReminder = viewModel::setDailyReminderEnabled,
+                onToggleShowCharts = viewModel::setShowChartsEnabled,
                 onSave = viewModel::saveCycleConfiguration,
                 onReopenOnboarding = viewModel::reopenOnboarding,
                 onCheckForUpdates = { viewModel.checkForUpdates(isManual = true) },
@@ -320,12 +365,21 @@ fun CycleWiseApp(
                 onDismiss = viewModel::closeSettings
             )
         }
+
+        activeGlossaryTerm?.let { term ->
+            GlossaryBottomSheet(
+                term = term,
+                onTermChange = { activeGlossaryTerm = it },
+                onDismiss = { activeGlossaryTerm = null }
+            )
+        }
     }
 }
 
 @Composable
 private fun EvenlySpacedBottomBar(
     currentDestination: AppDestination,
+    destinations: List<AppDestination>,
     activeAccent: Color,
     activeContainer: Color,
     onSelect: (AppDestination) -> Unit
@@ -350,7 +404,7 @@ private fun EvenlySpacedBottomBar(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AppDestination.entries.forEach { dest ->
+                destinations.forEach { dest ->
                     val selected = dest == currentDestination
                     val interaction = remember { MutableInteractionSource() }
                     Column(

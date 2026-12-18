@@ -42,8 +42,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.knowledge.GlossaryTerm
 import com.example.data.local.SymptomLogEntity
 import com.example.domain.engine.SymptomHistoryStats
+import com.example.ui.components.GlossaryText
 import com.example.ui.components.HormoneCurveCanvas
 import com.example.ui.components.Symptom30DayChartCard
 import com.example.ui.theme.HormoneEstradiolColor
@@ -58,19 +60,15 @@ import kotlin.math.roundToInt
 @Composable
 fun HormonesScreen(
     uiState: CycleUiState,
+    onTermClick: (GlossaryTerm) -> Unit = {},
     onSelectDay: (Int) -> Unit,
     onToggleHormone: (estrogen: Boolean?, progesterone: Boolean?, lh: Boolean?, fsh: Boolean?) -> Unit,
-    onDeleteLog: (Long) -> Unit,
-    onOpenSymptoms: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val insight = uiState.dailyInsight ?: return
     val phaseColors = phaseColorsFor(insight.phase.id)
     val visible = uiState.visibleHormones
     val hairline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
-    val summary30Day = remember(uiState.symptomLogs) {
-        SymptomHistoryStats.computeLast30Days(uiState.symptomLogs)
-    }
 
     LazyColumn(
         modifier = modifier
@@ -101,47 +99,6 @@ fun HormonesScreen(
             }
         }
 
-        item {
-            Symptom30DayChartCard(
-                summary = summary30Day,
-                activePhaseId = insight.phase.id,
-                hairline = hairline,
-                onOpenSymptoms = onOpenSymptoms,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 640.dp)
-            )
-        }
-
-        if (uiState.symptomLogs.isNotEmpty()) {
-            item {
-                Text(
-                    text = "Recent symptom logs",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 640.dp)
-                        .padding(top = 2.dp)
-                        .testTag("recent_logs_heading")
-                )
-            }
-
-            items(
-                items = uiState.symptomLogs,
-                key = { "chart_log_${it.id}" }
-            ) { log ->
-                ChartSymptomLogHistoryCard(
-                    log = log,
-                    hairline = hairline,
-                    onDelete = { onDeleteLog(log.id) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 640.dp)
-                )
-            }
-        }
-
         // 2. Dynamic Hormone Curves Section
         item {
             Column(
@@ -156,16 +113,16 @@ fun HormonesScreen(
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onBackground
                 )
-                Text(
+                GlossaryText(
                     text = if (insight.onHormonalBirthControl) {
                         "Hormonal birth control suppresses natural ovulation surges and keeps endogenous estradiol, progesterone, LH, and FSH steady. Drag across the chart to inspect any day."
                     } else {
                         "Scaled to your ${insight.cycleLength}-day cycle with ovulation ~Day ${insight.predictedOvulationDay}. Drag across the chart to inspect any day."
                     },
+                    onTermClick = onTermClick,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+                )            }
         }
 
         // Interactive Chart Card
@@ -208,14 +165,14 @@ fun HormonesScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         HormoneToggleChip(
-                            label = "E2",
+                            label = "Estrogen",
                             color = HormoneEstradiolColor,
                             selected = visible.estrogen,
                             onClick = { onToggleHormone(!visible.estrogen, null, null, null) },
                             tag = "toggle_estrogen_chip"
                         )
                         HormoneToggleChip(
-                            label = "P4",
+                            label = "Progesterone",
                             color = HormoneProgesteroneColor,
                             selected = visible.progesterone,
                             onClick = { onToggleHormone(null, !visible.progesterone, null, null) },
@@ -276,7 +233,7 @@ fun HormonesScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Text(
-                        text = "ESTIMATED SERUM & PHASE STATE · DAY ${insight.cycleDay}",
+                        text = "Estimated hormone levels · Day ${insight.cycleDay}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -286,19 +243,21 @@ fun HormonesScreen(
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         HormoneReadoutStat(
-                            name = "Estradiol (E2)",
+                            name = "Estrogen",
                             clinicalValue = "~${insight.clinicalValues.estradiolPgMl} pg/mL",
                             status = if (insight.onHormonalBirthControl) "Steady suppressed" else insight.phase.hormones.estrogen,
                             normalized = insight.hormoneLevels.estrogen,
                             accent = HormoneEstradiolColor,
+                            onTermClick = onTermClick,
                             modifier = Modifier.weight(1f)
                         )
                         HormoneReadoutStat(
-                            name = "Progesterone (P4)",
+                            name = "Progesterone",
                             clinicalValue = "~${insight.clinicalValues.progesteroneNgMl} ng/mL",
                             status = if (insight.onHormonalBirthControl) "Suppressed (no ovulation)" else insight.phase.hormones.progesterone,
                             normalized = insight.hormoneLevels.progesterone,
                             accent = HormoneProgesteroneColor,
+                            onTermClick = onTermClick,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -310,39 +269,50 @@ fun HormonesScreen(
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         HormoneReadoutStat(
-                            name = "Luteinizing (LH)",
+                            name = "Ovulation signal",
                             clinicalValue = "~${insight.clinicalValues.lhIuL} IU/L",
                             status = if (insight.onHormonalBirthControl) "No LH surge" else insight.phase.hormones.lh,
                             normalized = insight.hormoneLevels.lh,
                             accent = HormoneLhColor,
+                            onTermClick = onTermClick,
                             modifier = Modifier.weight(1f)
                         )
                         HormoneReadoutStat(
-                            name = "Follicle-Stim. (FSH)",
+                            name = "Egg-maturing signal",
                             clinicalValue = "~${insight.clinicalValues.fshIuL} IU/L",
                             status = if (insight.onHormonalBirthControl) "Suppressed steady" else insight.phase.hormones.fsh,
                             normalized = insight.hormoneLevels.fsh,
                             accent = HormoneFshColor,
+                            onTermClick = onTermClick,
                             modifier = Modifier.weight(1f)
                         )
                     }
 
                     insight.phase.hormones.prostaglandins?.let { pg ->
                         HorizontalDivider(thickness = 0.7.dp, color = hairline)
-                        Text(
-                            text = "Local Tissue Messengers: Prostaglandins ($pg)",
+                        GlossaryText(
+                            text = "Prostaglandins ($pg): body chemicals that can cause cramps and loose bowels.",
+                            onTermClick = onTermClick,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     insight.phase.hormones.testosterone?.let { t ->
                         HorizontalDivider(thickness = 0.7.dp, color = hairline)
-                        Text(
-                            text = "Androgen Note: Testosterone ($t)",
+                        GlossaryText(
+                            text = "Testosterone ($t): can boost energy and libido.",
+                            onTermClick = onTermClick,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+
+                    HorizontalDivider(thickness = 0.7.dp, color = hairline)
+                    Text(
+                        text = "In plain words: estrogen tends to lift energy and mood, progesterone calms and can bring bloating, the ovulation signal triggers the egg release, and the egg-maturing signal helps an egg grow.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -396,6 +366,7 @@ private fun HormoneReadoutStat(
     status: String,
     normalized: Float,
     accent: Color,
+    onTermClick: (GlossaryTerm) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -426,8 +397,9 @@ private fun HormoneReadoutStat(
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
         )
-        Text(
+        GlossaryText(
             text = status,
+            onTermClick = onTermClick,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -436,60 +408,5 @@ private fun HormoneReadoutStat(
             style = MaterialTheme.typography.labelSmall,
             color = accent
         )
-    }
-}
-
-@Composable
-private fun ChartSymptomLogHistoryCard(
-    log: SymptomLogEntity,
-    hairline: Color,
-    onDelete: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.8.dp, hairline)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = "Day ${log.cycleDay} · ${log.dateIso}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = log.matchedSymptomTitle,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = log.subPhaseLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            IconButton(
-                onClick = onDelete,
-                modifier = Modifier.testTag("delete_log_${log.id}")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.DeleteOutline,
-                    contentDescription = "Delete symptom log"
-                )
-            }
-        }
     }
 }

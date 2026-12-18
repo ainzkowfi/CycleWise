@@ -24,6 +24,7 @@ class CycleRepository(
 ) {
     val configurationFlow: Flow<CycleConfiguration> = prefsRepo.configurationFlow
     val dailyReminderFlow: Flow<DailyReminderSettings> = prefsRepo.dailyReminderFlow
+    val showChartsFlow: Flow<Boolean> = prefsRepo.showChartsFlow
     val symptomLogsFlow: Flow<List<SymptomLogEntity>> = symptomLogDao.observeAllLogs()
     val dailySignalsFlow: Flow<List<DailySignalEntity>> = dailySignalDao.observeAllSignals()
 
@@ -57,6 +58,10 @@ class CycleRepository(
 
     suspend fun setDailyReminder(enabled: Boolean, hour: Int, minute: Int) {
         prefsRepo.setDailyReminder(enabled = enabled, hour = hour, minute = minute)
+    }
+
+    suspend fun setShowCharts(enabled: Boolean) {
+        prefsRepo.setShowCharts(enabled)
     }
 
     fun calculateInsightForDate(

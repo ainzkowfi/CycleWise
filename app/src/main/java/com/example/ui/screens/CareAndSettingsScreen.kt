@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,9 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.DirectionsRun
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -63,11 +62,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.example.R
 import com.example.domain.engine.CycleEngine
 import com.example.domain.model.CycleConfiguration
 import com.example.domain.model.CycleGoal
@@ -80,34 +82,11 @@ import kotlin.math.roundToInt
 @Composable
 fun CareScreen(
     uiState: CycleUiState,
-    onOpenSettings: () -> Unit,
-    onCheckForUpdates: () -> Unit,
-    onUpdateNow: () -> Unit,
-    onToggleDailyReminder: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val insight = uiState.dailyInsight ?: return
     val phaseColors = phaseColorsFor(insight.phase.id)
     val hairline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
-    val context = LocalContext.current
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) onToggleDailyReminder(true)
-    }
-    val requestReminderToggle: (Boolean) -> Unit = { enabled ->
-        val needsPermission = enabled &&
-            Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) != PackageManager.PERMISSION_GRANTED
-        if (needsPermission) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            onToggleDailyReminder(enabled)
-        }
-    }
 
     LazyColumn(
         modifier = modifier
@@ -138,6 +117,18 @@ fun CareScreen(
         }
 
         item {
+            Image(
+                painter = painterResource(id = R.drawable.undraw_woman),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(180.dp)
+                    .widthIn(max = 640.dp)
+            )
+        }
+
+        item {
             CareSectionCard(
                 icon = Icons.Outlined.Restaurant,
                 eyebrow = "NOURISHMENT",
@@ -163,126 +154,6 @@ fun CareScreen(
                     .fillMaxWidth()
                     .widthIn(max = 640.dp)
             )
-        }
-
-        // Cycle Rhythm Calibration Card
-        item {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 640.dp),
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(0.8.dp, hairline)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = "Cycle rhythm parameters",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "${uiState.configuration.averageCycleLength}-day cycle · ${uiState.configuration.typicalPeriodDuration}-day period · ${uiState.configuration.averageLutealLength}-day luteal",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        val bcNote = if (uiState.configuration.onHormonalBirthControl) " · Hormonal BC" else ""
-                        Text(
-                            text = "Started ${uiState.configuration.lastPeriodStartDate.toDisplayString()} · ${uiState.configuration.primaryGoal.badgeLabel}$bcNote",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    OutlinedButton(
-                        onClick = onOpenSettings,
-                        shape = RoundedCornerShape(50.dp),
-                        modifier = Modifier.testTag("open_cycle_settings_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Tune,
-                            contentDescription = null,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Edit")
-                    }
-                }
-            }
-        }
-
-        // Daily check-in reminder
-        item {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 640.dp),
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(0.8.dp, hairline)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Notifications,
-                        contentDescription = null,
-                        tint = phaseColors.accent
-                    )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = "Daily check-in",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = "One gentle note a day: your phase, how you may feel, and a reminder that it's all normal.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = uiState.dailyReminder.enabled,
-                        onCheckedChange = requestReminderToggle,
-                        modifier = Modifier.testTag("daily_reminder_switch")
-                    )
-                }
-            }
-        }
-
-        // Quiet App Version & Manual Update Check Card
-        item {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 640.dp),
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(0.8.dp, hairline)
-            ) {
-                AppVersionFooterRow(
-                    appVersionName = uiState.appVersionName,
-                    updateState = uiState.updateState,
-                    onCheckForUpdates = onCheckForUpdates,
-                    onUpdateNow = onUpdateNow,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)
-                )
-            }
         }
 
         item { Spacer(modifier = Modifier.height(10.dp)) }
@@ -356,6 +227,10 @@ fun CycleSettingsBottomSheet(
     currentConfig: CycleConfiguration,
     appVersionName: String,
     updateState: UpdateState,
+    dailyReminderEnabled: Boolean,
+    showCharts: Boolean,
+    onToggleDailyReminder: (Boolean) -> Unit,
+    onToggleShowCharts: (Boolean) -> Unit,
     onSave: (
         lastPeriodStart: SimpleDate,
         cycleLength: Int,
@@ -375,10 +250,29 @@ fun CycleSettingsBottomSheet(
     var periodDuration by remember(currentConfig) { mutableIntStateOf(currentConfig.typicalPeriodDuration) }
     var lutealLength by remember(currentConfig) { mutableIntStateOf(currentConfig.averageLutealLength) }
     var primaryGoal by remember(currentConfig) { mutableStateOf(currentConfig.primaryGoal) }
-    var onHormonalBc by remember(currentConfig) { mutableStateOf(currentConfig.onHormonalBirthControl) }
 
     val previewBoundaries = CycleEngine.computeBoundaries(cycleLength, lutealLength, periodDuration)
     val hairline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
+
+    val context = LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) onToggleDailyReminder(true)
+    }
+    val requestReminderToggle: (Boolean) -> Unit = { enabled ->
+        val needsPermission = enabled &&
+            Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        if (needsPermission) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            onToggleDailyReminder(enabled)
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -387,6 +281,7 @@ fun CycleSettingsBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .weight(1f)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -553,39 +448,12 @@ fun CycleSettingsBottomSheet(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 12.dp)
-                ) {
-                    Text(
-                        text = "Hormonal Birth Control",
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Text(
-                        text = "Suppresses natural ovulation surges & flattens curves.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = onHormonalBc,
-                    onCheckedChange = { onHormonalBc = it },
-                    modifier = Modifier.testTag("settings_hormonal_bc_switch")
-                )
-            }
-
             Surface(
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
                 shape = MaterialTheme.shapes.small
             ) {
                 Text(
-                    text = if (onHormonalBc) {
+                    text = if (currentConfig.onHormonalBirthControl) {
                         "Hormonal BC active: Natural ovulation predictions paused · Withdrawal bleed window Days 1–${previewBoundaries.periodDuration}"
                     } else {
                         "Dynamic Prediction: Ovulation ~Day ${previewBoundaries.predictedOvulationDay} " +
@@ -600,36 +468,57 @@ fun CycleSettingsBottomSheet(
             }
 
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedButton(
-                    onClick = onDismiss,
-                    shape = RoundedCornerShape(50.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Cancel")
-                }
-                Button(
-                    onClick = {
-                        onSave(
-                            periodStart,
-                            cycleLength,
-                            periodDuration,
-                            lutealLength,
-                            primaryGoal,
-                            onHormonalBc
-                        )
-                    },
-                    shape = RoundedCornerShape(50.dp),
+                Column(
                     modifier = Modifier
                         .weight(1f)
-                        .testTag("save_cycle_settings_button")
+                        .padding(end = 12.dp)
                 ) {
-                    Text("Save Rhythm")
+                    Text(
+                        text = "Daily check-in",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        text = "A gentle note with your phase, how you may feel and a reminder that it's normal.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
+                Switch(
+                    checked = dailyReminderEnabled,
+                    onCheckedChange = requestReminderToggle,
+                    modifier = Modifier.testTag("settings_daily_reminder_switch")
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp)
+                ) {
+                    Text(
+                        text = "Charts & hormone curves",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        text = "Shows the Chart tab and hormone bars. Turn off for a simpler view.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = showCharts,
+                    onCheckedChange = onToggleShowCharts,
+                    modifier = Modifier.testTag("settings_show_charts_switch")
+                )
             }
 
             HorizontalDivider(thickness = 0.7.dp, color = hairline)
@@ -641,6 +530,39 @@ fun CycleSettingsBottomSheet(
                 onUpdateNow = onUpdateNow,
                 modifier = Modifier.padding(bottom = 16.dp)
             )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            OutlinedButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(50.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("Cancel")
+            }
+            Button(
+                onClick = {
+                    onSave(
+                        periodStart,
+                        cycleLength,
+                        periodDuration,
+                        lutealLength,
+                        primaryGoal,
+                        currentConfig.onHormonalBirthControl
+                    )
+                },
+                shape = RoundedCornerShape(50.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("save_cycle_settings_button")
+            ) {
+                Text("Save Rhythm")
+            }
         }
     }
 }

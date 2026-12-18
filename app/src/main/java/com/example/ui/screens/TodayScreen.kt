@@ -50,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -59,15 +60,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.knowledge.GlossaryTerm
 import com.example.data.knowledge.PhysiologyKnowledgeBase
 import com.example.domain.engine.CycleEngine
 import com.example.domain.model.CervicalFluidType
 import com.example.domain.model.DailyInsight
 import com.example.ui.components.CozyUpdateCard
+import com.example.ui.components.GlossaryText
 import com.example.ui.components.CycleMotion
 import com.example.ui.components.PhaseProportionBar
-import com.example.ui.components.SmartSignalsCard
 import com.example.ui.theme.HormoneEstradiolColor
 import com.example.ui.theme.HormoneLhColor
 import com.example.ui.theme.HormoneProgesteroneColor
@@ -79,11 +82,10 @@ import com.example.ui.viewmodel.UpdateState
 @Composable
 fun TodayScreen(
     uiState: CycleUiState,
+    showCharts: Boolean = true,
+    onTermClick: (GlossaryTerm) -> Unit = {},
     onNavigateToHormones: () -> Unit,
     onNavigateToSymptoms: (String?) -> Unit,
-    onLogBbt: (Double?) -> Unit,
-    onLogCervicalFluid: (CervicalFluidType?) -> Unit,
-    onToggleHormonalBc: (Boolean) -> Unit,
     onUpdateNow: () -> Unit,
     onDismissUpdate: () -> Unit,
     modifier: Modifier = Modifier
@@ -126,62 +128,19 @@ fun TodayScreen(
 
         // 1. Editorial Botanical Hero Card with integrated phase bar + day shortcuts
         item {
-            Surface(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 640.dp)
-                    .testTag("today_hero_card"),
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(0.8.dp, hairline)
+                    .testTag("today_hero_card")
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_cycle_botanical_banner),
-                        contentDescription = "Botanical cycle phase illustration",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .matchParentSize()
-                            .alpha(0.28f)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .background(
-                                Brush.horizontalGradient(
-                                    colors = listOf(
-                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.84f),
-                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.48f)
-                                    )
-                                )
-                            )
-                    )
-
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Start,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                color = phaseColors.container,
-                                shape = RoundedCornerShape(50.dp)
-                            ) {
-                                Text(
-                                    text = insight.phase.name,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = phaseColors.onContainer,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                                )
-                            }
-                        }
-
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -201,18 +160,21 @@ fun TodayScreen(
                                 ) { day ->
                                     Text(
                                         text = "Day $day",
-                                        style = MaterialTheme.typography.displaySmall,
+                                        style = MaterialTheme.typography.displayLarge.copy(
+                                            fontSize = 64.sp,
+                                            lineHeight = 68.sp
+                                        ),
                                         color = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.testTag("cycle_day_heading")
                                     )
                                 }
                                 Text(
                                     text = "/ ${insight.cycleLength}",
-                                    style = MaterialTheme.typography.titleMedium.copy(
+                                    style = MaterialTheme.typography.titleLarge.copy(
                                         fontFeatureSettings = "tnum"
                                     ),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(bottom = 5.dp)
+                                    modifier = Modifier.padding(bottom = 8.dp)
                                 )
                             }
 
@@ -303,6 +265,8 @@ fun TodayScreen(
             DailyInsightCard(
                 insight = insight,
                 hairline = hairline,
+                showCharts = showCharts,
+                onTermClick = onTermClick,
                 onNavigateToHormones = onNavigateToHormones,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -326,6 +290,7 @@ fun TodayScreen(
             ExpectedReactionsCard(
                 insight = insight,
                 hairline = hairline,
+                onTermClick = onTermClick,
                 onInspectSymptom = onNavigateToSymptoms,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -338,20 +303,6 @@ fun TodayScreen(
             PhysiologySnapshotCard(
                 insight = insight,
                 hairline = hairline,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 640.dp)
-            )
-        }
-
-        // 6. Optional Smart Signals Card (BBT, Cervical Fluid, Birth Control Toggle)
-        item {
-            SmartSignalsCard(
-                insight = insight,
-                hairline = hairline,
-                onLogBbt = onLogBbt,
-                onLogCervicalFluid = onLogCervicalFluid,
-                onToggleHormonalBc = onToggleHormonalBc,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 640.dp)
@@ -411,6 +362,8 @@ private fun MetricPill(
 private fun DailyInsightCard(
     insight: DailyInsight,
     hairline: Color,
+    showCharts: Boolean,
+    onTermClick: (GlossaryTerm) -> Unit,
     onNavigateToHormones: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -440,8 +393,9 @@ private fun DailyInsightCard(
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    Text(
+                    GlossaryText(
                         text = summary,
+                        onTermClick = onTermClick,
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -464,53 +418,56 @@ private fun DailyInsightCard(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Text(
+                    GlossaryText(
                         text = insight.goalFocusNote,
+                        onTermClick = onTermClick,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
 
-            HorizontalDivider(thickness = 0.7.dp, color = hairline)
+            if (showCharts) {
+                HorizontalDivider(thickness = 0.7.dp, color = hairline)
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                AnimatedHormoneBar(
-                    label = "Estradiol (E2)",
-                    targetValue = insight.hormoneLevels.estrogen,
-                    clinicalText = "~${insight.clinicalValues.estradiolPgMl} pg/mL",
-                    barColor = HormoneEstradiolColor
-                )
-                AnimatedHormoneBar(
-                    label = "Progesterone (P4)",
-                    targetValue = insight.hormoneLevels.progesterone,
-                    clinicalText = "~${insight.clinicalValues.progesteroneNgMl} ng/mL",
-                    barColor = HormoneProgesteroneColor
-                )
-                AnimatedHormoneBar(
-                    label = if (insight.hormoneLevels.lh >= 0.8f) "LH Surge" else "Luteinizing (LH)",
-                    targetValue = insight.hormoneLevels.lh,
-                    clinicalText = "~${insight.clinicalValues.lhIuL} IU/L",
-                    barColor = HormoneLhColor
-                )
-                Text(
-                    text = "Modeled from a typical cycle, not lab results.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AnimatedHormoneBar(
+                        label = "Estrogen",
+                        targetValue = insight.hormoneLevels.estrogen,
+                        clinicalText = "~${insight.clinicalValues.estradiolPgMl} pg/mL",
+                        barColor = HormoneEstradiolColor
+                    )
+                    AnimatedHormoneBar(
+                        label = "Progesterone",
+                        targetValue = insight.hormoneLevels.progesterone,
+                        clinicalText = "~${insight.clinicalValues.progesteroneNgMl} ng/mL",
+                        barColor = HormoneProgesteroneColor
+                    )
+                    AnimatedHormoneBar(
+                        label = if (insight.hormoneLevels.lh >= 0.8f) "Ovulation surge (LH)" else "Ovulation signal (LH)",
+                        targetValue = insight.hormoneLevels.lh,
+                        clinicalText = "~${insight.clinicalValues.lhIuL} IU/L",
+                        barColor = HormoneLhColor
+                    )
+                    Text(
+                        text = "Modeled from a typical cycle, not lab results.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
 
-            TextButton(
-                onClick = onNavigateToHormones,
-                modifier = Modifier.testTag("view_hormone_curves_button")
-            ) {
-                Text("Explore Full Interactive Hormone Chart")
-                Spacer(modifier = Modifier.width(6.dp))
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
+                TextButton(
+                    onClick = onNavigateToHormones,
+                    modifier = Modifier.testTag("view_hormone_curves_button")
+                ) {
+                    Text("Explore Full Interactive Hormone Chart")
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }
@@ -670,6 +627,7 @@ private fun PhysiologyStat(
 private fun ExpectedReactionsCard(
     insight: DailyInsight,
     hairline: Color,
+    onTermClick: (GlossaryTerm) -> Unit,
     onInspectSymptom: (String?) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -703,8 +661,9 @@ private fun ExpectedReactionsCard(
                             .clip(CircleShape)
                             .background(phaseColors.accent)
                     )
-                    Text(
+                    GlossaryText(
                         text = reaction,
+                        onTermClick = onTermClick,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )

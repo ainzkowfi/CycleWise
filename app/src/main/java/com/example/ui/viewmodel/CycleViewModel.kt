@@ -79,7 +79,8 @@ data class CycleUiState(
     val showSettingsSheet: Boolean = false,
     val appVersionName: String = BuildConfig.VERSION_NAME,
     val updateState: UpdateState = UpdateState.Idle,
-    val dailyReminder: DailyReminderSettings = DailyReminderSettings()
+    val dailyReminder: DailyReminderSettings = DailyReminderSettings(),
+    val showCharts: Boolean = true
 )
 
 class CycleViewModel(application: Application) : AndroidViewModel(application) {
@@ -117,12 +118,20 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
         InteractionSnapshot(dayOverride, query, visible)
     }
 
+    private data class MetaSnapshot(
+        val showSettings: Boolean,
+        val updateState: UpdateState,
+        val reminder: DailyReminderSettings,
+        val showCharts: Boolean
+    )
+
     private val metaStateFlow = combine(
         showSettingsFlow,
         updateStateFlow,
-        repository.dailyReminderFlow
-    ) { showSettings, updateState, reminder ->
-        Triple(showSettings, updateState, reminder)
+        repository.dailyReminderFlow,
+        repository.showChartsFlow
+    ) { showSettings, updateState, reminder, showCharts ->
+        MetaSnapshot(showSettings, updateState, reminder, showCharts)
     }
 
     val uiState: StateFlow<CycleUiState> = combine(
@@ -132,7 +141,7 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
         interactionStateFlow,
         metaStateFlow
     ) { config, logs, signals, interaction, meta ->
-        val (showSettings, updateState, reminder) = meta
+        val (showSettings, updateState, reminder, showCharts) = meta
         val today = SimpleDate.today()
         val todayInsight = repository.calculateInsightForDate(config, today, signals)
         val activeDay = (interaction.dayOverride ?: todayInsight.cycleDay)
@@ -161,7 +170,8 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
             showSettingsSheet = showSettings,
             appVersionName = BuildConfig.VERSION_NAME,
             updateState = updateState,
-            dailyReminder = reminder
+            dailyReminder = reminder,
+            showCharts = showCharts
         )
     }.stateIn(
         scope = viewModelScope,
@@ -244,6 +254,12 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 DailyReminderScheduler.cancel(appContext)
             }
+        }
+    }
+
+    fun setShowChartsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setShowCharts(enabled)
         }
     }
 

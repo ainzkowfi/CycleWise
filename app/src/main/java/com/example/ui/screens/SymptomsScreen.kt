@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -31,21 +32,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lightbulb
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -61,12 +57,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.knowledge.GlossaryTerm
 import com.example.domain.engine.SymptomMatcher
 import com.example.domain.model.SymptomMatchResult
 import com.example.ui.components.CycleMotion
+import com.example.ui.components.GlossaryText
 import com.example.ui.components.pressScale
 import com.example.ui.theme.phaseColorsFor
 import com.example.ui.viewmodel.CycleUiState
@@ -76,8 +77,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun SymptomsScreen(
     uiState: CycleUiState,
-    onQueryChange: (String) -> Unit,
-    onLogSymptom: (SymptomMatchResult) -> Unit,
+    onTermClick: (GlossaryTerm) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val insight = uiState.dailyInsight ?: return
@@ -128,75 +128,16 @@ fun SymptomsScreen(
             }
         }
 
-        // Pill Search Input + Quick Chips
         item {
-            Column(
+            Image(
+                painter = painterResource(id = R.drawable.undraw_reading),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 640.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedTextField(
-                    value = uiState.symptomQuery,
-                    onValueChange = onQueryChange,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("symptom_search_input"),
-                    placeholder = { Text("Search how you feel (e.g., bloating, fatigue, vomiting)") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Filled.Search,
-                            contentDescription = "Search symptoms"
-                        )
-                    },
-                    trailingIcon = {
-                        AnimatedVisibility(
-                            visible = uiState.symptomQuery.isNotEmpty(),
-                            enter = fadeIn(),
-                            exit = fadeOut()
-                        ) {
-                            IconButton(
-                                onClick = { onQueryChange("") },
-                                modifier = Modifier.testTag("clear_symptom_search")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = "Clear search"
-                                )
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(28.dp)
-                )
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    SymptomMatcher.quickSymptomChips.forEach { chipLabel ->
-                        val isSelected = uiState.symptomQuery.equals(chipLabel, ignoreCase = true)
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = {
-                                if (isSelected) onQueryChange("") else onQueryChange(chipLabel)
-                            },
-                            label = { Text(chipLabel) },
-                            shape = RoundedCornerShape(50.dp),
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = phaseColors.container,
-                                selectedLabelColor = phaseColors.onContainer
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = isSelected,
-                                borderColor = hairline
-                            ),
-                            modifier = Modifier.testTag("symptom_chip_${chipLabel.lowercase().replace(" ", "_")}")
-                        )
-                    }
-                }
-            }
+                    .height(120.dp)
+                    .widthIn(max = 640.dp)
+            )
         }
 
         // Clear guidance when a searched symptom is NOT part of normal menstruation (e.g., vomiting)
@@ -314,7 +255,7 @@ fun SymptomsScreen(
                         SymptomMatchCard(
                             match = match,
                             hairline = hairline,
-                            onLog = { onLogSymptom(match) },
+                            onTermClick = onTermClick,
                             nested = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -346,7 +287,7 @@ fun SymptomsScreen(
                         SymptomMatchCard(
                             match = match,
                             hairline = hairline,
-                            onLog = { onLogSymptom(match) },
+                            onTermClick = onTermClick,
                             nested = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -389,7 +330,7 @@ private fun SymptomAccordion(
                         indication = ripple(bounded = true),
                         onClick = onToggle
                     )
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -454,19 +395,11 @@ private fun SymptomAccordion(
 private fun SymptomMatchCard(
     match: SymptomMatchResult,
     hairline: Color,
-    onLog: () -> Unit,
+    onTermClick: (GlossaryTerm) -> Unit,
     nested: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val phaseColors = phaseColorsFor(match.currentPhaseId)
-    var justLogged by remember(match.symptom.id) { mutableStateOf(false) }
-
-    LaunchedEffect(justLogged) {
-        if (justLogged) {
-            delay(1800)
-            justLogged = false
-        }
-    }
 
     Surface(
         modifier = modifier.testTag("symptom_card_${match.symptom.id}"),
@@ -521,8 +454,9 @@ private fun SymptomMatchCard(
                 color = MaterialTheme.colorScheme.onSurface
             )
 
-            Text(
+            GlossaryText(
                 text = match.tailoredExplanation,
+                onTermClick = onTermClick,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -535,8 +469,9 @@ private fun SymptomMatchCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.secondary
                 )
-                Text(
+                GlossaryText(
                     text = match.biologicalMechanism,
+                    onTermClick = onTermClick,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -554,43 +489,12 @@ private fun SymptomMatchCard(
                         .size(17.dp),
                     tint = phaseColors.accent
                 )
-                Text(
+                GlossaryText(
                     text = match.actionableReliefTip,
+                    onTermClick = onTermClick,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-            }
-
-            val logInteraction = remember { MutableInteractionSource() }
-            OutlinedButton(
-                onClick = {
-                    justLogged = true
-                    onLog()
-                },
-                interactionSource = logInteraction,
-                shape = RoundedCornerShape(50.dp),
-                modifier = Modifier
-                    .pressScale(logInteraction)
-                    .testTag("log_symptom_${match.symptom.id}")
-            ) {
-                AnimatedContent(
-                    targetState = justLogged,
-                    transitionSpec = {
-                        fadeIn(CycleMotion.snappyTween()) togetherWith
-                            fadeOut(CycleMotion.quickTween())
-                    },
-                    label = "log_button_state"
-                ) { logged ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = if (logged) Icons.Filled.Check else Icons.Filled.AddCircleOutline,
-                            contentDescription = null,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (logged) "Logged for Today" else "Log for Today")
-                    }
-                }
             }
         }
     }
