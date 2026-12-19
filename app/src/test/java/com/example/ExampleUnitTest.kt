@@ -4,6 +4,7 @@ import com.example.domain.model.CURRENT_WELCOME_SETUP_VERSION
 import com.example.domain.model.CycleConfiguration
 import com.example.domain.model.SimpleDate
 import com.example.data.knowledge.ReproductiveHealthConditions
+import com.example.domain.search.FuzzySearch
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -64,5 +65,42 @@ class ExampleUnitTest {
     }
     val allHeadings = groups.flatMap { it.topics }.map { it.heading }
     assertEquals(allHeadings.size, allHeadings.toSet().size)
+  }
+
+  @Test
+  fun `fuzzy search forgives typos but rejects nonsense`() {
+    // Typo tolerance
+    assertTrue(FuzzySearch.matches("endometrosis", "Endometriosis"))
+    assertTrue(FuzzySearch.matches("chalydia", "Chlamydia and gonorrhea"))
+    // Prefixes and substrings
+    assertTrue(FuzzySearch.matches("estro", "Estrogen"))
+    assertTrue(FuzzySearch.matches("endomet", "Endometriosis"))
+    // Acronyms via subsequence fallback
+    assertTrue(FuzzySearch.matches("pcos", "PCOS (polycystic ovary syndrome)"))
+    // Multi-word queries
+    assertTrue(FuzzySearch.matches("yeast infection", "Yeast infection (Candida)"))
+    // No false positives on nonsense
+    assertFalse(FuzzySearch.matches("zzz", "Estrogen"))
+    assertFalse(FuzzySearch.matches("qqqq", "Progesterone"))
+    // Exact matches outrank fuzzier ones
+    val exact = FuzzySearch.score("progesterone", "Progesterone")!!
+    val fuzzy = FuzzySearch.score("progesterone", "Prostaglandins") ?: Int.MIN_VALUE
+    assertTrue(exact > fuzzy)
+  }
+
+  @Test
+  fun `condition library also feeds the cycle wiki as glossary terms`() {
+    val terms = ReproductiveHealthConditions.glossaryTerms
+    val topicCount = ReproductiveHealthConditions.groups.sumOf { it.topics.size }
+    assertEquals(topicCount, terms.size)
+    assertEquals(terms.size, terms.map { it.id }.toSet().size)
+    terms.forEach { term ->
+      assertEquals("Condition", term.category)
+      assertTrue(term.simpleDefinition.isNotBlank())
+      assertTrue(term.cycleConnection.isNotBlank())
+    }
+    // The parenthetical part of a heading becomes a searchable alias.
+    val pcos = terms.first { it.term.startsWith("PCOS") }
+    assertTrue(pcos.aliases.any { it.contains("polycystic", ignoreCase = true) })
   }
 }

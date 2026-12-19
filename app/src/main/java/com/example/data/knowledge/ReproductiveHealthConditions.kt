@@ -10,6 +10,8 @@ data class HealthTopic(
 data class HealthTopicGroup(
     val id: String,
     val title: String,
+    /** One sentence tying the group back to the cycle, shown in the wiki sheet. */
+    val connectionNote: String,
     val topics: List<HealthTopic>
 )
 
@@ -26,6 +28,7 @@ object ReproductiveHealthConditions {
         HealthTopicGroup(
             id = "infections",
             title = "Common infections",
+            connectionNote = "Hormone shifts across the cycle can change vaginal pH and discharge, which is part of why some infections show up at certain points in the month.",
             topics = listOf(
                 HealthTopic(
                     "Yeast infection (Candida)",
@@ -68,6 +71,7 @@ object ReproductiveHealthConditions {
         HealthTopicGroup(
             id = "conditions",
             title = "Long-term conditions",
+            connectionNote = "These conditions interact with your hormones and cycle, which is why symptoms often change across the month and can take time to recognize.",
             topics = listOf(
                 HealthTopic(
                     "Endometriosis",
@@ -110,6 +114,7 @@ object ReproductiveHealthConditions {
         HealthTopicGroup(
             id = "cancers",
             title = "Cancers & screening",
+            connectionNote = "These can affect any part of the reproductive system, and many are hormone-related. Regular screening and knowing your normal are the best early protection.",
             topics = listOf(
                 HealthTopic(
                     "Cervical cancer",
@@ -136,6 +141,7 @@ object ReproductiveHealthConditions {
         HealthTopicGroup(
             id = "urgent",
             title = "When it's urgent",
+            connectionNote = "Urgent signs can happen on any cycle day, so it's worth knowing them before you need them.",
             topics = listOf(
                 HealthTopic(
                     "Sudden severe one-sided pelvic pain",
@@ -160,4 +166,33 @@ object ReproductiveHealthConditions {
             )
         )
     )
+
+    /**
+     * The same library entries exposed as Cycle Wiki glossary terms, so the
+     * wiki index and search cover conditions alongside hormones, phases,
+     * anatomy and body processes. Built once and reused.
+     */
+    val glossaryTerms: List<GlossaryTerm> by lazy {
+        groups.flatMap { group ->
+            group.topics.map { topic ->
+                GlossaryTerm(
+                    id = "condition-${slug(topic.heading)}",
+                    term = topic.heading,
+                    aliases = parentheticalAlias(topic.heading)?.let(::listOf) ?: emptyList(),
+                    category = "Condition",
+                    simpleDefinition = topic.body,
+                    cycleConnection = group.connectionNote
+                )
+            }
+        }
+    }
+
+    private fun slug(text: String): String = text
+        .lowercase()
+        .replace(Regex("[^a-z0-9]+"), "-")
+        .trim('-')
+
+    /** "PCOS (polycystic ovary syndrome)" -> "polycystic ovary syndrome". */
+    private fun parentheticalAlias(heading: String): String? =
+        Regex("""\(([^)]+)\)""").find(heading)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() }
 }

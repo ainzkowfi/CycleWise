@@ -100,6 +100,7 @@ import com.example.domain.engine.CycleEngine
 import com.example.domain.model.CycleConfiguration
 import com.example.domain.model.CycleGoal
 import com.example.domain.model.SimpleDate
+import com.example.domain.search.FuzzySearch
 import com.example.ui.components.GlossaryText
 import com.example.ui.components.CareItemBottomSheet
 import com.example.ui.components.CareSheetItem
@@ -142,23 +143,27 @@ fun CareScreen(
     }
     var wikiQuery by rememberSaveable { mutableStateOf("") }
     var wikiFilter by rememberSaveable { mutableIntStateOf(0) }
-    val wikiFilters = listOf("All", "Hormones", "Cycle Phases", "Body Processes")
+    val wikiFilters = listOf("All", "Hormones", "Cycle Phases", "Body Processes", "Conditions")
+    val wikiSourceTerms = remember {
+        CycleGlossary.allTerms + ReproductiveHealthConditions.glossaryTerms
+    }
     val wikiTerms = remember(wikiQuery, wikiFilter) {
-        CycleGlossary.allTerms
-            .filter { term ->
-                val inCategory = when (wikiFilter) {
-                    1 -> term.category == "Hormone"
-                    2 -> term.category == "Cycle Phase"
-                    3 -> term.category == "Body Process" || term.category == "Anatomy"
-                    else -> true
-                }
-                val matchesQuery = wikiQuery.isBlank() ||
-                    term.term.contains(wikiQuery.trim(), ignoreCase = true) ||
-                    term.aliases.any { it.contains(wikiQuery.trim(), ignoreCase = true) } ||
-                    term.simpleDefinition.contains(wikiQuery.trim(), ignoreCase = true)
-                inCategory && matchesQuery
+        val query = wikiQuery.trim()
+        wikiSourceTerms
+            .filter { term -> wikiFilterMatches(term, wikiFilter) }
+            .mapNotNull { term ->
+                val score = if (query.isBlank()) 0 else wikiSearchScore(term, query)
+                if (score == null) null else term to score
             }
-            .sortedBy { it.term.lowercase() }
+            .sortedWith(
+                if (query.isBlank()) {
+                    compareBy { (term, _) -> term.term.lowercase() }
+                } else {
+                    compareByDescending<Pair<GlossaryTerm, Int>> { (_, score) -> score }
+                        .thenBy { (term, _) -> term.term.lowercase() }
+                }
+            )
+            .map { (term, _) -> term }
     }
 
     // True wiki A–Z index: letter headers over alphabetically grouped terms.
@@ -281,7 +286,7 @@ fun CareScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Browse or search plain-English explanations for every hormone and body process mentioned in the app.",
+                    text = "Browse or search plain-English explanations for hormones, cycle phases, body processes and reproductive health conditions.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -291,7 +296,7 @@ fun CareScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("wiki_search_input"),
-                    placeholder = { Text("Search hormones, phases, or terms...") },
+                    placeholder = { Text("Search hormones, phases, conditions...") },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Filled.Search,
@@ -753,6 +758,29 @@ private fun PhaseMovementSection(
 private sealed interface WikiEntry {
     data class Header(val letter: Char) : WikiEntry
     data class Term(val term: GlossaryTerm) : WikiEntry
+}
+
+/** Category chip filter for the wiki index (0 = All). */
+private fun wikiFilterMatches(term: GlossaryTerm, filter: Int): Boolean = when (filter) {
+    1 -> term.category == "Hormone"
+    2 -> term.category == "Cycle Phase"
+    3 -> term.category == "Body Process" || term.category == "Anatomy"
+    4 -> term.category == "Condition"
+    else -> true
+}
+
+/**
+ * Fuzzy relevance for one wiki term: the name matters most, then aliases,
+ * then the definition. Returns null when nothing matches.
+ */
+private fun wikiSearchScore(term: GlossaryTerm, query: String): Int? {
+    val nameScore = FuzzySearch.score(query, term.term)?.plus(300)
+    val aliasScore = term.aliases
+        .mapNotNull { alias -> FuzzySearch.score(query, alias) }
+        .maxOrNull()
+        ?.plus(150)
+    val definitionScore = FuzzySearch.score(query, term.simpleDefinition)?.minus(300)
+    return listOfNotNull(nameScore, aliasScore, definitionScore).maxOrNull()
 }
 
 @Composable
