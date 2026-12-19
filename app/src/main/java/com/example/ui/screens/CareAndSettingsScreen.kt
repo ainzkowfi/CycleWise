@@ -95,6 +95,7 @@ import com.example.data.knowledge.CycleGlossary
 import com.example.data.knowledge.GlossaryTerm
 import com.example.data.knowledge.MenstrualHealthReference
 import com.example.data.knowledge.PhysiologyKnowledgeBase
+import com.example.data.knowledge.ReproductiveHealthConditions
 import com.example.domain.engine.CycleEngine
 import com.example.domain.model.CycleConfiguration
 import com.example.domain.model.CycleGoal
@@ -126,7 +127,19 @@ fun CareScreen(
     var selectedCareItem by remember { mutableStateOf<CareSheetItem?>(null) }
     var selectedReferenceGroup by remember { mutableStateOf<ReferenceGroup?>(null) }
     val healthReference = remember(context) { MenstrualHealthReference.get(context) }
-    val referenceGroups = remember(healthReference) { buildReferenceGroups(healthReference) }
+    val referenceGroups = remember(healthReference) {
+        val groups = buildReferenceGroups(healthReference)
+        val insertAt = groups.indexOfFirst { it.id == "phases" }.takeIf { it >= 0 } ?: groups.size
+        groups.take(insertAt) +
+            ReproductiveHealthConditions.groups.map { group ->
+                ReferenceGroup(
+                    id = "rh_${group.id}",
+                    title = group.title,
+                    entries = group.topics.map { topic -> ReferenceEntry(topic.heading, topic.body) }
+                )
+            } +
+            groups.drop(insertAt)
+    }
     var wikiQuery by rememberSaveable { mutableStateOf("") }
     var wikiFilter by rememberSaveable { mutableIntStateOf(0) }
     val wikiFilters = listOf("All", "Hormones", "Cycle Phases", "Body Processes")
