@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Thermostat
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.DirectionsRun
 import androidx.compose.material.icons.outlined.Opacity
 import androidx.compose.material.icons.outlined.Restaurant
@@ -59,6 +60,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,8 +85,10 @@ import com.example.domain.engine.CycleEngine
 import com.example.domain.model.CervicalFluidType
 import com.example.domain.model.DailyInsight
 import com.example.domain.model.PhaseId
+import com.example.domain.model.SimpleDate
 import com.example.ui.components.CozyUpdateCard
 import com.example.ui.components.GlossaryText
+import com.example.ui.components.PhaseCalendarCard
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.components.CycleMotion
 import com.example.ui.components.PhaseProportionBar
@@ -108,6 +112,9 @@ fun TodayScreen(
     onDismissUpdate: () -> Unit,
     onStartWelcomeSetup: () -> Unit = {},
     onDismissWelcomeAwareness: () -> Unit = {},
+    onPeriodStartedToday: () -> Unit = {},
+    onSelectDay: (Int) -> Unit = {},
+    onResetToToday: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val insight = uiState.dailyInsight ?: return
@@ -119,6 +126,8 @@ fun TodayScreen(
     )
     val hairline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
     val userName = uiState.configuration.userName.trim()
+    // Late-period notice is dismissible for the current session.
+    var lateDismissed by rememberSaveable(uiState.daysLate) { mutableStateOf(false) }
     val greeting = when (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) {
         in 5..11 -> "Good morning"
         in 12..16 -> "Good afternoon"
@@ -403,6 +412,78 @@ fun TodayScreen(
             }
         }
 
+        // Period later than expected: keep predictions anchored to reality
+        if (uiState.daysLate > 0 && !lateDismissed) {
+            val config = uiState.configuration
+            val daysSince = config.lastPeriodStartDate.daysUntil(SimpleDate.today())
+            item {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 640.dp)
+                        .testTag("late_period_card")
+                        .staggeredEntrance(2)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surface),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CalendarMonth,
+                                    contentDescription = null,
+                                    tint = phaseColors.accent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "Your period may be late",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "It's been $daysSince days since ${config.lastPeriodStartDate.toDisplayString()}, and your cycle average is ${config.averageCycleLength} days. Cycles vary, but if your period has started, logging the real date keeps your phases accurate.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = onPeriodStartedToday,
+                                shape = RoundedCornerShape(50.dp),
+                                modifier = Modifier.testTag("period_started_today_button")
+                            ) {
+                                Text("It started today")
+                            }
+                            TextButton(
+                                onClick = { lateDismissed = true },
+                                modifier = Modifier.testTag("late_period_not_yet_button")
+                            ) {
+                                Text("Not yet")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // 2. Daily Insight & Infos Card (prioritized at top before chart)
         item {
             DailyInsightCard(
@@ -418,7 +499,23 @@ fun TodayScreen(
             )
         }
 
-        // 3. Compact link to the full Care guide (avoids duplicating its lists)
+        // 3. Phase calendar: every date filled with its phase color
+        item {
+            PhaseCalendarCard(
+                lastPeriodStartDate = uiState.configuration.lastPeriodStartDate,
+                boundaries = boundaries,
+                selectedCycleDay = insight.cycleDay,
+                isInspectingCustomDay = uiState.isInspectingCustomDay,
+                onSelectDay = onSelectDay,
+                onResetToToday = onResetToToday,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 640.dp)
+                    .staggeredEntrance(3)
+            )
+        }
+
+        // 4. Compact link to the full Care guide (avoids duplicating its lists)
         item {
             PhaseCareLinkCard(
                 insight = insight,

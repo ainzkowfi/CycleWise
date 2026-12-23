@@ -299,7 +299,10 @@ fun CycleWiseApp(
                                 },
                                 onDismissUpdate = viewModel::dismissUpdateFromHome,
                                 onStartWelcomeSetup = viewModel::startWelcomeSetupFromAwareness,
-                                onDismissWelcomeAwareness = viewModel::dismissWelcomeAwareness
+                                onDismissWelcomeAwareness = viewModel::dismissWelcomeAwareness,
+                                onPeriodStartedToday = viewModel::markPeriodStartedToday,
+                                onSelectDay = viewModel::selectCycleDay,
+                                onResetToToday = viewModel::resetToToday
                             )
 
                             AppDestination.SYMPTOMS -> SymptomsScreen(

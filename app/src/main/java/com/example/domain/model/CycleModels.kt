@@ -317,7 +317,7 @@ data class CycleConfiguration(
     val lastPeriodStartDate: SimpleDate,
     val averageCycleLength: Int = 28,
     val typicalPeriodDuration: Int = 5,
-    val averageLutealLength: Int = 13,
+    val averageLutealLength: Int = 14,
     val primaryGoal: CycleGoal = CycleGoal.UNDERSTANDING_BODY,
     val onHormonalBirthControl: Boolean = false,
     val userName: String = "",

@@ -65,7 +65,7 @@ data class CycleUiState(
         lastPeriodStartDate = SimpleDate.today().plusDays(-13),
         averageCycleLength = 28,
         typicalPeriodDuration = 5,
-        averageLutealLength = 13,
+        averageLutealLength = 14,
         primaryGoal = CycleGoal.UNDERSTANDING_BODY,
         onHormonalBirthControl = false,
         hasCompletedOnboarding = false
@@ -85,6 +85,8 @@ data class CycleUiState(
     val updateState: UpdateState = UpdateState.Idle,
     val dailyReminder: DailyReminderSettings = DailyReminderSettings(),
     val showCharts: Boolean = false,
+    /** Days past the expected period start with no new period logged (0 = on time). */
+    val daysLate: Int = 0,
     /**
      * True for installs that finished the pre-guided setup (or otherwise
      * completed onboarding before ever seeing the guided Welcome Setup):
@@ -182,6 +184,8 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
             updateState = updateState,
             dailyReminder = reminder,
             showCharts = showCharts,
+            daysLate = (config.lastPeriodStartDate.daysUntil(today) - config.averageCycleLength)
+                .coerceAtLeast(0),
             showWelcomeAwareness = config.needsWelcomeAwareness
         )
     }.stateIn(
@@ -285,22 +289,6 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteSymptomLog(id: Long) {
         viewModelScope.launch {
             repository.deleteSymptomLog(id)
-        }
-    }
-
-    fun markPeriodStartedToday() {
-        viewModelScope.launch {
-            val current = uiState.value.configuration
-            repository.saveConfiguration(
-                lastPeriodStartDate = SimpleDate.today(),
-                averageCycleLength = current.averageCycleLength,
-                typicalPeriodDuration = current.typicalPeriodDuration,
-                averageLutealLength = current.averageLutealLength,
-                primaryGoal = current.primaryGoal,
-                onHormonalBirthControl = current.onHormonalBirthControl,
-                markOnboardingComplete = true
-            )
-            selectedDayOverride.value = null
         }
     }
 
@@ -449,6 +437,27 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.markWelcomeSetupSeen()
             repository.setOnboardingComplete(false)
+        }
+    }
+
+    /**
+     * Re-anchors the cycle on a real period start. Predictions wrap forward
+     * silently otherwise, which makes phases drift from reality when a
+     * period is late.
+     */
+    fun markPeriodStartedToday() {
+        viewModelScope.launch {
+            val current = uiState.value.configuration
+            repository.saveConfiguration(
+                lastPeriodStartDate = SimpleDate.today(),
+                averageCycleLength = current.averageCycleLength,
+                typicalPeriodDuration = current.typicalPeriodDuration,
+                averageLutealLength = current.averageLutealLength,
+                primaryGoal = current.primaryGoal,
+                onHormonalBirthControl = current.onHormonalBirthControl,
+                markOnboardingComplete = true
+            )
+            selectedDayOverride.value = null
         }
     }
 

@@ -45,7 +45,7 @@ object CycleEngine {
 
     fun computeBoundaries(
         averageCycleLength: Int,
-        averageLutealLength: Int = 13,
+        averageLutealLength: Int = 14,
         typicalPeriodDuration: Int = 5
     ): CyclePhaseBoundaries {
         val safeCycleLength = averageCycleLength.coerceIn(MIN_CYCLE_LENGTH, MAX_CYCLE_LENGTH)
@@ -141,7 +141,7 @@ object CycleEngine {
     fun getDailyInsight(
         lastPeriodStartDate: SimpleDate,
         averageCycleLength: Int,
-        averageLutealLength: Int = 13,
+        averageLutealLength: Int = 14,
         targetDate: SimpleDate,
         typicalPeriodDuration: Int = 5,
         primaryGoal: CycleGoal = CycleGoal.UNDERSTANDING_BODY,
@@ -313,7 +313,7 @@ object CycleEngine {
      */
     fun generateFullCycleCurve(
         averageCycleLength: Int,
-        averageLutealLength: Int = 13,
+        averageLutealLength: Int = 14,
         typicalPeriodDuration: Int = 5,
         onHormonalBirthControl: Boolean = false
     ): List<HormoneDataPoint> {

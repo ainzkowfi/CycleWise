@@ -23,6 +23,17 @@ class CycleEngineTest {
     private val cycleStart = SimpleDate(2026, 12, 1)
 
     @Test
+    fun `28 day cycle with default settings matches the standard 14 day luteal model`() {
+        val boundaries = CycleEngine.computeBoundaries(averageCycleLength = 28)
+        // Ovulation on day 14 = 14 days before the next period, the classic model.
+        assertEquals(14, boundaries.predictedOvulationDay)
+        assertEquals(1..5, boundaries.menstrualRange)
+        assertEquals(6..12, boundaries.follicularRange)
+        assertEquals(13..15, boundaries.ovulatoryRange)
+        assertEquals(16..28, boundaries.lutealRange)
+    }
+
+    @Test
     fun `29 day cycle with 14 day luteal predicts ovulation on Day 15 and dynamic boundaries`() {
         val boundaries = CycleEngine.computeBoundaries(
             averageCycleLength = 29,
