@@ -25,10 +25,13 @@ class UpdatePreferences(context: Context) {
 
     fun lastCheckEpochMs(): Long = prefs.getLong(KEY_LAST_CHECK_MS, 0L)
 
-    fun isCheckDue(nowMs: Long = System.currentTimeMillis()): Boolean {
+    fun isCheckDue(
+        nowMs: Long = System.currentTimeMillis(),
+        intervalMs: Long = CHECK_INTERVAL_MS
+    ): Boolean {
         val last = lastCheckEpochMs()
         if (last <= 0L) return true
-        return (nowMs - last) >= CHECK_INTERVAL_MS
+        return (nowMs - last) >= intervalMs
     }
 
     fun getCachedAvailableUpdate(currentVersionName: String): AppReleaseInfo? {

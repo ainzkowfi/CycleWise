@@ -119,6 +119,10 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
     private val showSettingsFlow = MutableStateFlow(false)
     private val updateStateFlow = MutableStateFlow<UpdateState>(UpdateState.Idle)
 
+    // Foreground checks: on every open, and the loop in the UI re-checks
+    // every few minutes. The guard only debounces rapid resume flips.
+    private val foregroundCheckGuardMs = 60_000L
+
     init {
         updatePrefs.getCachedAvailableUpdate(BuildConfig.VERSION_NAME)?.let { cached ->
             updateStateFlow.value = UpdateState.Available(cached, dismissedFromHome = false)
@@ -320,8 +324,13 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Foreground update check: runs whenever the app opens and on a short
+     * periodic loop while in use. The one-minute guard only prevents
+     * duplicate checks from rapid resume flips, not normal use.
+     */
     fun checkForUpdatesIfDue() {
-        if (updatePrefs.isCheckDue()) {
+        if (updatePrefs.isCheckDue(intervalMs = foregroundCheckGuardMs)) {
             checkForUpdates(isManual = false)
         } else if (updateStateFlow.value is UpdateState.Idle) {
             updatePrefs.getCachedAvailableUpdate(BuildConfig.VERSION_NAME)?.let { cached ->

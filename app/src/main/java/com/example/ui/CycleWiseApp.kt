@@ -71,6 +71,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
 import com.example.data.knowledge.GlossaryTerm
@@ -90,6 +91,7 @@ import com.example.ui.viewmodel.AppDestination
 import com.example.ui.viewmodel.CycleViewModel
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Bottom clearance for LazyColumns so content can scroll beneath the floating pill navbar. */
@@ -131,6 +133,17 @@ fun CycleWiseApp(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // While the app is in use, re-check for updates every few minutes so a
+    // release published mid-session still surfaces without a relaunch.
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                delay(5 * 60 * 1000L)
+                viewModel.checkForUpdatesIfDue()
+            }
+        }
     }
 
     if (uiState.isLoading) {

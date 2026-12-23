@@ -70,15 +70,6 @@ fun PhaseCalendarCard(
     var displayMonthKey by rememberSaveable { mutableIntStateOf(today.year * 100 + today.month) }
     val displayMonth = SimpleDate(displayMonthKey / 100, displayMonthKey % 100, 1)
 
-    // Days whose bleeding was actually observed: every logged start plus the
-    // typical period duration, only up to today. Everything else is predicted.
-    val confirmedPeriodDates = remember(lastPeriodStartDate, pastPeriodStarts, boundaries.periodDuration, today) {
-        (listOf(lastPeriodStartDate) + pastPeriodStarts)
-            .flatMap { start -> (0 until boundaries.periodDuration).map { start.plusDays(it) } }
-            .filter { it <= today }
-            .toSet()
-    }
-
     // Phase focus is hoisted to the screen so tapping outside can clear it.
     // It is keyed by cycle occurrence, so the next cycle's same phase in the
     // same month stays dim.
@@ -87,9 +78,11 @@ fun PhaseCalendarCard(
     Surface(
         modifier = modifier
             .testTag("phase_calendar")
-            // Taps inside the card must not reach the screen's tap-outside
-            // detector; child clickables still get priority over this.
-            .pointerInput(Unit) { detectTapGestures { } },
+            // Taps on the card body (but not on dates, the legend or buttons,
+            // which handle their own taps) also clear the phase focus.
+            .pointerInput(Unit) {
+                detectTapGestures { onFocusChange(null, null) }
+            },
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface
     ) {
@@ -177,8 +170,20 @@ fun PhaseCalendarCard(
                                     averageCycleLength = boundaries.cycleLength,
                                     targetDate = date
                                 )
-                                val phase = phaseForDay(cycleDay, boundaries)
-                                val occurrenceStart = owningCycleStart(
+                                // A logged period occurrence wins over the projection:
+                                // Nov 17 logged as a period must never render as a
+                                // projected follicular day just because a newer start exists.
+                                val loggedStart = (listOf(lastPeriodStartDate) + pastPeriodStarts)
+                                    .firstOrNull { start ->
+                                        date >= start && date < start.plusDays(boundaries.periodDuration)
+                                    }
+                                val isConfirmedPeriodDay = loggedStart != null && date <= today
+                                val phase = if (isConfirmedPeriodDay) {
+                                    PhaseId.MENSTRUAL
+                                } else {
+                                    phaseForDay(cycleDay, boundaries)
+                                }
+                                val occurrenceStart = loggedStart ?: owningCycleStart(
                                     date = date,
                                     lastPeriodStartDate = lastPeriodStartDate,
                                     cycleLength = boundaries.cycleLength
@@ -188,11 +193,10 @@ fun PhaseCalendarCard(
                                     phase.name == focusedPhaseName
                                 CalendarDayCircle(
                                     date = date,
-                                    cycleDay = cycleDay,
-                                    boundaries = boundaries,
+                                    phaseId = phase,
                                     isToday = date == today,
                                     isSelected = cycleDay == selectedCycleDay,
-                                    isConfirmedPeriodDay = date in confirmedPeriodDates,
+                                    isConfirmedPeriodDay = isConfirmedPeriodDay,
                                     dimmed = hasFocus && !matchesFocus,
                                     onClick = {
                                         // Focus only: never changes the day shown elsewhere.
@@ -272,15 +276,13 @@ fun PhaseCalendarCard(
 @Composable
 private fun CalendarDayCircle(
     date: SimpleDate,
-    cycleDay: Int,
-    boundaries: CycleEngine.CyclePhaseBoundaries,
+    phaseId: PhaseId,
     isToday: Boolean,
     isSelected: Boolean,
     isConfirmedPeriodDay: Boolean,
     dimmed: Boolean,
     onClick: () -> Unit
 ) {
-    val phaseId = phaseForDay(cycleDay, boundaries)
     val colors = phaseColorsFor(phaseId)
     val isEventDay = phaseId == PhaseId.MENSTRUAL || phaseId == PhaseId.OVULATORY
     // Period days that really happened are solid; predicted period days are
