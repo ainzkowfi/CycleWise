@@ -42,6 +42,19 @@ data class PersonalPhaseSymptomPatterns(
     }
 }
 
+/** A symptom that keeps returning at the same point of the cycle. */
+data class SymptomTimingPattern(
+    val symptomTitle: String,
+    /** Median cycle day the symptom was logged on (1-based). */
+    val typicalCycleDay: Int,
+    /** Max - min cycle day across occurrences; small means a tight habit. */
+    val spreadDays: Int,
+    val occurrences: Int,
+    val distinctCycles: Int,
+    /** Days before the expected period, when the pattern is premenstrual. */
+    val daysBeforePeriod: Int?
+)
+
 object SymptomHistoryStats {
 
     const val WINDOW_DAYS = 30
@@ -133,5 +146,55 @@ object SymptomHistoryStats {
 
     private fun parsePhase(raw: String): PhaseId {
         return PhaseId.entries.firstOrNull { it.name == raw } ?: PhaseId.MENSTRUAL
+    }
+
+    /**
+     * Finds symptoms that repeat at the same point of the cycle across
+     * different cycles ("headaches around day 26 in most cycles"), so the app
+     * can warn ahead of time instead of after.
+     *
+     * Each log is placed on its cycle day using the nearest period start
+     * before it. A pattern needs at least 3 occurrences over 2+ cycles and a
+     * spread of at most 5 days, which keeps coincidence out.
+     */
+    fun computeTimingPatterns(
+        logs: List<SymptomLogEntity>,
+        periodStarts: List<SimpleDate>,
+        cycleLength: Int,
+        minOccurrences: Int = 3,
+        maxSpreadDays: Int = 5
+    ): List<SymptomTimingPattern> {
+        if (logs.isEmpty() || periodStarts.isEmpty()) return emptyList()
+        val starts = periodStarts.distinct().sorted()
+
+        val entries = logs.mapNotNull { log ->
+            val date = SimpleDate.parseIso(log.dateIso) ?: return@mapNotNull null
+            val start = starts.lastOrNull { it <= date } ?: return@mapNotNull null
+            Triple(log.matchedSymptomTitle, start.daysUntil(date) + 1, start)
+        }
+
+        return entries
+            .groupBy { it.first }
+            .mapNotNull { (title, values) ->
+                val cycleDays = values.map { it.second }.sorted()
+                val distinctCycles = values.map { it.third }.distinct().size
+                if (cycleDays.size < minOccurrences || distinctCycles < 2) return@mapNotNull null
+                val spread = cycleDays.last() - cycleDays.first()
+                if (spread > maxSpreadDays) return@mapNotNull null
+                val medianDay = cycleDays[cycleDays.size / 2]
+                val daysBeforePeriod = (cycleLength - medianDay + 1).takeIf { it in 1..7 }
+                SymptomTimingPattern(
+                    symptomTitle = title,
+                    typicalCycleDay = medianDay,
+                    spreadDays = spread,
+                    occurrences = cycleDays.size,
+                    distinctCycles = distinctCycles,
+                    daysBeforePeriod = daysBeforePeriod
+                )
+            }
+            .sortedWith(
+                compareByDescending<SymptomTimingPattern> { it.occurrences }
+                    .thenBy { it.spreadDays }
+            )
     }
 }

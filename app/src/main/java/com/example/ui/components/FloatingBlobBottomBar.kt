@@ -36,7 +36,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -323,13 +322,14 @@ fun FloatingBlobBottomBar(
                                     .selectable(
                                         selected = selected,
                                         interactionSource = interaction,
-                                        indication = ripple(
-                                            bounded = true,
-                                            color = activeAccent.copy(alpha = 0.25f)
-                                        ),
+                                        // No ripple: the moving blob + press scale is the
+                                        // feedback. A bounded ripple renders as a second
+                                        // circle inscribed inside the blob.
+                                        indication = null,
                                         role = Role.Tab,
                                         onClick = { onSelect(dest) }
                                     )
+                                    .pressScale(interaction)
                                     .padding(horizontal = 6.dp)
                                     .testTag("nav_${dest.name.lowercase()}"),
                                 contentAlignment = Alignment.Center

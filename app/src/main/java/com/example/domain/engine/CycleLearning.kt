@@ -56,6 +56,88 @@ object CycleLearning {
         return window.average().roundToInt()
     }
 
+    /**
+     * Drops one-off anomalies (illness, stress, a typo) using median absolute
+     * deviation: values further than 3 scaled MADs from the median are
+     * excluded. Needs at least three intervals; short histories pass through.
+     */
+    fun filterOutliers(intervals: List<Int>): List<Int> {
+        if (intervals.size < 3) return intervals
+        val median = intervals.sorted().let { sorted ->
+            if (sorted.size % 2 == 1) sorted[sorted.size / 2].toDouble()
+            else (sorted[sorted.size / 2 - 1] + sorted[sorted.size / 2]) / 2.0
+        }
+        val mad = intervals
+            .map { kotlin.math.abs(it - median) }
+            .sorted()
+            .let { sorted ->
+                if (sorted.size % 2 == 1) sorted[sorted.size / 2]
+                else (sorted[sorted.size / 2 - 1] + sorted[sorted.size / 2]) / 2.0
+            }
+        val threshold = 3.0 * maxOf(mad, 1.0)
+        return intervals.filter { kotlin.math.abs(it - median) <= threshold }
+    }
+
+    /**
+     * Exponentially weighted average, newest first, so recent cycles count
+     * more than old ones (last 3 cycles dominate naturally with alpha 0.4).
+     */
+    fun weightedAverage(intervals: List<Int>, alpha: Double = 0.4): Int? {
+        val window = intervals.take(WINDOW)
+        if (window.isEmpty()) return null
+        if (window.size == 1) return window.first()
+        var ewma = window.last().toDouble() // start from the oldest
+        for (value in window.asReversed().drop(1)) {
+            ewma = alpha * value + (1 - alpha) * ewma
+        }
+        return ewma.roundToInt()
+    }
+
+    /** Population standard deviation in days of the recent window, or null with fewer than two. */
+    fun standardDeviation(intervals: List<Int>): Double? {
+        val window = intervals.take(WINDOW)
+        if (window.size < 2) return null
+        val mean = window.average()
+        val variance = window.sumOf { (it - mean) * (it - mean) } / window.size
+        return kotlin.math.sqrt(variance)
+    }
+
+    /**
+     * Predicted period window in days around the estimate: tight when regular,
+     * a real range when the recent cycles vary a lot. Always at least ±1 day
+     * because calendar prediction is never exact.
+     */
+    fun predictionMarginDays(intervals: List<Int>): Int {
+        val sigma = standardDeviation(intervals) ?: return 2
+        return sigma.roundToInt().coerceIn(1, 7).coerceAtLeast(if (sigma > 1.5) 2 else 1)
+    }
+
+    /**
+     * Honest confidence 0..100 for the next prediction: grows with logged
+     * cycles, shrinks when they disagree with each other.
+     */
+    fun confidence(intervals: List<Int>): Int {
+        val usable = filterOutliers(intervals).take(WINDOW)
+        val base = when (usable.size) {
+            0 -> 20
+            1 -> 40
+            2 -> 60
+            3 -> 72
+            4 -> 82
+            else -> 88
+        }
+        val sigma = standardDeviation(usable) ?: 0.0
+        val penalty = (sigma * 8).roundToInt()
+        return (base - penalty).coerceIn(10, 98)
+    }
+
+    /** Human label for a confidence score, used in captions. */
+    fun confidenceLabel(confidence: Int): String = when {
+        confidence >= 75 -> "high confidence"
+        confidence >= 50 -> "medium confidence"
+        else -> "low confidence"
+    }
+
     /** Spread (max - min) of the most recent [WINDOW] intervals, or null with fewer than two. */
     fun variability(intervals: List<Int>): Int? {
         val window = intervals.take(WINDOW)

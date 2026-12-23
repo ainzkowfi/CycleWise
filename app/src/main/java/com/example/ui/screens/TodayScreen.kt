@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.DirectionsRun
 import androidx.compose.material.icons.outlined.Opacity
 import androidx.compose.material.icons.outlined.Restaurant
@@ -87,6 +88,7 @@ import com.example.R
 import com.example.data.knowledge.GlossaryTerm
 import com.example.data.knowledge.PhysiologyKnowledgeBase
 import com.example.domain.engine.CycleEngine
+import com.example.domain.engine.SymptomTimingPattern
 import com.example.domain.model.CervicalFluidType
 import com.example.domain.model.DailyInsight
 import com.example.domain.model.PhaseId
@@ -665,6 +667,19 @@ fun TodayScreen(
             )
         }
 
+        // 5. Patterns learned from logged symptoms (only when they repeat)
+        if (uiState.timingPatterns.isNotEmpty()) {
+            item {
+                PersonalPatternsCard(
+                    patterns = uiState.timingPatterns,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 640.dp)
+                        .staggeredEntrance(6)
+                )
+            }
+        }
+
         // 5. Physiology Snapshot Card
         item {
             PhysiologySnapshotCard(
@@ -704,6 +719,76 @@ private fun illustrationForPhase(phaseId: PhaseId): Int = when (phaseId) {
     PhaseId.FOLLICULAR -> R.drawable.art_phase_follicular
     PhaseId.OVULATORY -> R.drawable.art_phase_ovulatory
     PhaseId.LUTEAL -> R.drawable.art_phase_luteal
+}
+
+/**
+ * Symptoms that keep returning at the same point of the cycle, learned from
+ * logged history: "seen in 3 cycles, usually around day 26".
+ */
+@Composable
+private fun PersonalPatternsCard(
+    patterns: List<SymptomTimingPattern>,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.testTag("personal_patterns_card"),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Insights,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "Patterns I've noticed",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+
+            patterns.take(2).forEach { pattern ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 7.dp)
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.secondary)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = pattern.symptomTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = buildString {
+                                append("Seen in ${pattern.distinctCycles} cycles, usually around day ${pattern.typicalCycleDay}.")
+                                pattern.daysBeforePeriod?.let { days ->
+                                    append(" That's about $days days before your period.")
+                                }
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

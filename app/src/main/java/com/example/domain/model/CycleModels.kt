@@ -343,11 +343,27 @@ data class CycleConfiguration(
 ) {
     /** Average of recent observed cycles, or null before the app has learned any. */
     val learnedCycleLength: Int?
-        get() = com.example.domain.engine.CycleLearning.average(recentCycleLengths)
+        get() = com.example.domain.engine.CycleLearning.weightedAverage(
+            com.example.domain.engine.CycleLearning.filterOutliers(recentCycleLengths)
+        )
 
     /** Spread in days between recent cycles (e.g. 3 for a ±3-day range), or null. */
     val cycleLengthVariability: Int?
         get() = com.example.domain.engine.CycleLearning.variability(recentCycleLengths)
+
+    /** Standard deviation of recent cycles in days, or null with fewer than two. */
+    val cycleStdDevDays: Double?
+        get() = com.example.domain.engine.CycleLearning.standardDeviation(
+            com.example.domain.engine.CycleLearning.filterOutliers(recentCycleLengths)
+        )
+
+    /** How many days to widen the prediction by, given how irregular the cycles are. */
+    val predictionMarginDays: Int
+        get() = com.example.domain.engine.CycleLearning.predictionMarginDays(recentCycleLengths)
+
+    /** Honest 0..100 confidence for the next prediction. */
+    val cycleConfidence: Int
+        get() = com.example.domain.engine.CycleLearning.confidence(recentCycleLengths)
 
     /** Average of recent observed period durations, or null before any are logged. */
     val learnedPeriodDuration: Int?

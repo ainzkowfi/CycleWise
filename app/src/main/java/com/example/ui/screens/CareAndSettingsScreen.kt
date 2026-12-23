@@ -1318,6 +1318,7 @@ fun CycleSettingsBottomSheet(
                             text = buildString {
                                 append("Learned from your last $cycleCount cycle${if (cycleCount == 1) "" else "s"}: ~$learned days")
                                 if (variability != null) append(" (±$variability)")
+                                append(" · ${com.example.domain.engine.CycleLearning.confidenceLabel(currentConfig.cycleConfidence)}")
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.secondary,

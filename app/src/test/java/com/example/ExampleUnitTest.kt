@@ -136,4 +136,75 @@ class ExampleUnitTest {
     assertNull(CycleLearning.average(emptyList()))
     assertNull(CycleLearning.variability(listOf(28)))
   }
+
+  @Test
+  fun `outlier filtering drops one-off anomalies`() {
+    // A 52-day stress cycle must not skew the usual ~29-day rhythm.
+    assertEquals(listOf(29, 28, 30), CycleLearning.filterOutliers(listOf(29, 28, 30, 52)))
+    // Consistent values all survive.
+    assertEquals(listOf(28, 28, 29), CycleLearning.filterOutliers(listOf(28, 28, 29)))
+    // Short histories pass through untouched.
+    assertEquals(listOf(29, 52), CycleLearning.filterOutliers(listOf(29, 52)))
+  }
+
+  @Test
+  fun `ewma weighs recent cycles more than old ones`() {
+    // A sudden shift up: EWMA lands near the recent end,
+    // while the flat average lags behind it.
+    val shifting = listOf(33, 32, 31, 28, 28, 28) // newest first
+    val ewma = CycleLearning.weightedAverage(shifting)!!
+    val flat = CycleLearning.average(shifting)!!
+    assertTrue("EWMA ($ewma) should lean newer than flat ($flat)", ewma > flat)
+    assertTrue(ewma in 30..32)
+    // One value is its own average.
+    assertEquals(30, CycleLearning.weightedAverage(listOf(30)))
+  }
+
+  @Test
+  fun `standard deviation, margin and confidence react to irregularity`() {
+    val regular = listOf(28, 28, 29, 29)
+    val irregular = listOf(24, 33, 27, 36)
+    assertEquals(0.5, CycleLearning.standardDeviation(regular)!!, 0.001)
+    assertTrue(CycleLearning.standardDeviation(irregular)!! > 4.0)
+    assertTrue(CycleLearning.predictionMarginDays(irregular) > CycleLearning.predictionMarginDays(regular))
+    assertTrue(CycleLearning.confidence(regular) > CycleLearning.confidence(irregular))
+    assertTrue(CycleLearning.confidence(regular) in 0..100)
+    assertEquals("low confidence", CycleLearning.confidenceLabel(30))
+    assertEquals("high confidence", CycleLearning.confidenceLabel(80))
+    assertNull(CycleLearning.standardDeviation(listOf(28)))
+  }
+
+  @Test
+  fun `timing patterns find symptoms repeating at the same cycle point`() {
+    val start = "2026-11-01"
+    fun log(symptom: String, dateIso: String) = com.example.data.local.SymptomLogEntity(
+      dateIso = dateIso,
+      cycleDay = 0,
+      phaseId = "LUTEAL",
+      subPhaseLabel = "",
+      symptomQuery = symptom,
+      matchedSymptomTitle = symptom,
+      tailoredExplanation = ""
+    )
+    val logs = listOf(
+      // Headache on cycle day 26 in two cycles (Nov 26 / Dec 24)
+      log("Headache", "2026-11-26"),
+      log("Headache", "2026-12-24"),
+      // Bloating scattered: day 2 and day 20 - not a pattern
+      log("Bloating", "2026-11-02"),
+      log("Bloating", "2026-11-21")
+    )
+    val patterns = com.example.domain.engine.SymptomHistoryStats.computeTimingPatterns(
+      logs = logs,
+      periodStarts = listOf(com.example.domain.model.SimpleDate.parseIso("2026-11-01")!!, com.example.domain.model.SimpleDate.parseIso("2026-11-29")!!),
+      cycleLength = 28,
+      minOccurrences = 2
+    )
+    val headache = patterns.firstOrNull { it.symptomTitle == "Headache" }
+    assertNotNull(headache)
+    assertEquals(26, headache!!.typicalCycleDay)
+    assertEquals(2, headache.distinctCycles)
+    assertEquals(3, headache.daysBeforePeriod)
+    assertNull(patterns.firstOrNull { it.symptomTitle == "Bloating" })
+  }
 }

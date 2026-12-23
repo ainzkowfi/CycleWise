@@ -20,6 +20,7 @@ import com.example.data.update.UpdateCheckOutcome
 import com.example.data.update.UpdatePreferences
 import com.example.domain.engine.PersonalPhaseSymptomPatterns
 import com.example.domain.engine.SymptomHistoryStats
+import com.example.domain.engine.SymptomTimingPattern
 import com.example.domain.model.CervicalFluidType
 import com.example.domain.model.CURRENT_WELCOME_SETUP_VERSION
 import com.example.domain.model.CycleConfiguration
@@ -82,6 +83,7 @@ data class CycleUiState(
     val symptomMatches: List<SymptomMatchResult> = emptyList(),
     val symptomLogs: List<SymptomLogEntity> = emptyList(),
     val personalSymptomPatterns: PersonalPhaseSymptomPatterns = PersonalPhaseSymptomPatterns(),
+    val timingPatterns: List<SymptomTimingPattern> = emptyList(),
     val dailySignals: List<DailySignalEntity> = emptyList(),
     val showSettingsSheet: Boolean = false,
     val appVersionName: String = BuildConfig.VERSION_NAME,
@@ -169,6 +171,11 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
         val curve = repository.generateHormoneCurve(config)
         val matches = repository.matchSymptoms(interaction.query, activeInsight)
         val patterns = SymptomHistoryStats.computePhasePatterns(logs)
+        val timingPatterns = SymptomHistoryStats.computeTimingPatterns(
+            logs = logs,
+            periodStarts = config.pastPeriodStarts + config.lastPeriodStartDate,
+            cycleLength = config.averageCycleLength
+        )
 
         CycleUiState(
             isLoading = false,
@@ -183,14 +190,19 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
             symptomMatches = matches,
             symptomLogs = logs,
             personalSymptomPatterns = patterns,
+            timingPatterns = timingPatterns,
             dailySignals = signals,
             showSettingsSheet = showSettings,
             appVersionName = BuildConfig.VERSION_NAME,
             updateState = updateState,
             dailyReminder = reminder,
             showCharts = showCharts,
-            daysLate = (config.lastPeriodStartDate.daysUntil(today) - config.averageCycleLength)
-                .coerceAtLeast(0),
+            // Only call it late once the period is past the expected window,
+            // which is wider when the user's cycles vary.
+            daysLate = (
+                config.lastPeriodStartDate.daysUntil(today) - config.averageCycleLength -
+                    config.predictionMarginDays.coerceAtLeast(2)
+                ).coerceAtLeast(0),
             showWelcomeAwareness = config.needsWelcomeAwareness
         )
     }.stateIn(

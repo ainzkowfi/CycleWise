@@ -136,8 +136,10 @@ class CyclePreferencesRepository(private val context: Context) {
                     previousStartIso = previousStartIso
                 )
                 prefs[Keys.PERIOD_START_HISTORY] = history.joinToString(",")
-                learnedCycleLength = CycleLearning.average(
-                    CycleLearning.intervals(anchorIso = newStartIso, historyNewestFirst = history)
+                learnedCycleLength = CycleLearning.weightedAverage(
+                    CycleLearning.filterOutliers(
+                        CycleLearning.intervals(anchorIso = newStartIso, historyNewestFirst = history)
+                    )
                 )
                 val ovulationIso = prefs[Keys.OVULATION_DATES_ISO]
                     ?.split(',')
@@ -231,8 +233,10 @@ class CyclePreferencesRepository(private val context: Context) {
                 .sortedDescending()
                 .take(CycleLearning.MAX_HISTORY)
             prefs[Keys.PERIOD_START_HISTORY] = updated.joinToString(",")
-            CycleLearning.average(
-                CycleLearning.intervals(anchorIso = anchorIso, historyNewestFirst = updated)
+            CycleLearning.weightedAverage(
+                CycleLearning.filterOutliers(
+                    CycleLearning.intervals(anchorIso = anchorIso, historyNewestFirst = updated)
+                )
             )?.let { learned ->
                 prefs[Keys.AVERAGE_CYCLE_LENGTH] = learned.coerceIn(
                     CycleEngine.MIN_CYCLE_LENGTH,
@@ -268,8 +272,10 @@ class CyclePreferencesRepository(private val context: Context) {
                 ?: emptyList()
             val updated = currentHistory.filterNot { it == targetIso }
             prefs[Keys.PERIOD_START_HISTORY] = updated.joinToString(",")
-            CycleLearning.average(
-                CycleLearning.intervals(anchorIso = anchorIso, historyNewestFirst = updated)
+            CycleLearning.weightedAverage(
+                CycleLearning.filterOutliers(
+                    CycleLearning.intervals(anchorIso = anchorIso, historyNewestFirst = updated)
+                )
             )?.let { learned ->
                 prefs[Keys.AVERAGE_CYCLE_LENGTH] = learned.coerceIn(
                     CycleEngine.MIN_CYCLE_LENGTH,
