@@ -41,6 +41,9 @@ class CyclePreferencesRepository(private val context: Context) {
         val USER_NAME = stringPreferencesKey("user_name")
         val WELCOME_SETUP_SEEN_VERSION = intPreferencesKey("welcome_setup_seen_version")
         val PERIOD_START_HISTORY = stringPreferencesKey("period_start_history_iso")
+        val LAST_PERIOD_END_ISO = stringPreferencesKey("last_period_end_iso")
+        val PERIOD_DURATION_HISTORY = stringPreferencesKey("period_duration_history")
+        val OVULATION_DATES_ISO = stringPreferencesKey("ovulation_dates_iso")
     }
 
     private val defaultLastPeriodStart: SimpleDate
@@ -70,6 +73,20 @@ class CyclePreferencesRepository(private val context: Context) {
             anchorIso = savedDate.toIsoString(),
             historyNewestFirst = historyIso
         )
+        val lastPeriodEnd = prefs[Keys.LAST_PERIOD_END_ISO]?.let { SimpleDate.parseIso(it) }
+        val durationHistory = prefs[Keys.PERIOD_DURATION_HISTORY]
+            ?.split(',')
+            ?.mapNotNull { it.toIntOrNull() }
+            ?: emptyList()
+        val ovulationIso = prefs[Keys.OVULATION_DATES_ISO]
+            ?.split(',')
+            ?.filter { it.isNotBlank() }
+            ?: emptyList()
+        val lutealIntervals = CycleLearning.lutealIntervals(
+            anchorIso = savedDate.toIsoString(),
+            pastPeriodStartsIso = historyIso,
+            ovulationDatesIso = ovulationIso
+        )
 
         CycleConfiguration(
             lastPeriodStartDate = savedDate,
@@ -82,7 +99,11 @@ class CyclePreferencesRepository(private val context: Context) {
             hasCompletedOnboarding = completedOnboarding,
             welcomeSetupSeenVersion = welcomeSetupSeenVersion,
             pastPeriodStarts = historyIso.mapNotNull(SimpleDate::parseIso),
-            recentCycleLengths = intervals
+            recentCycleLengths = intervals,
+            lastPeriodEndDate = lastPeriodEnd,
+            recentPeriodDurations = durationHistory,
+            ovulationDates = ovulationIso.mapNotNull(SimpleDate::parseIso),
+            recentLutealLengths = lutealIntervals
         )
     }
 
@@ -105,6 +126,7 @@ class CyclePreferencesRepository(private val context: Context) {
             var learnedCycleLength: Int? = null
             // Only a forward move is a new cycle. Moving backward is a
             // correction, so the later (mistaken) date must not enter history.
+            var learnedLutealLength: Int? = null
             if (previousStartIso != null && previousStartIso < newStartIso) {
                 val history = CycleLearning.withNewStart(
                     historyNewestFirst = prefs[Keys.PERIOD_START_HISTORY]
@@ -117,6 +139,17 @@ class CyclePreferencesRepository(private val context: Context) {
                 learnedCycleLength = CycleLearning.average(
                     CycleLearning.intervals(anchorIso = newStartIso, historyNewestFirst = history)
                 )
+                val ovulationIso = prefs[Keys.OVULATION_DATES_ISO]
+                    ?.split(',')
+                    ?.filter { it.isNotBlank() }
+                    ?: emptyList()
+                learnedLutealLength = CycleLearning.averageLutealLength(
+                    CycleLearning.lutealIntervals(
+                        anchorIso = newStartIso,
+                        pastPeriodStartsIso = history,
+                        ovulationDatesIso = ovulationIso
+                    )
+                )
             }
             prefs[Keys.LAST_PERIOD_START_ISO] = newStartIso
             prefs[Keys.AVERAGE_CYCLE_LENGTH] = (learnedCycleLength ?: averageCycleLength).coerceIn(
@@ -127,7 +160,7 @@ class CyclePreferencesRepository(private val context: Context) {
                 CycleEngine.MIN_PERIOD_DURATION,
                 CycleEngine.MAX_PERIOD_DURATION
             )
-            prefs[Keys.AVERAGE_LUTEAL_LENGTH] = averageLutealLength.coerceIn(
+            prefs[Keys.AVERAGE_LUTEAL_LENGTH] = (learnedLutealLength ?: averageLutealLength).coerceIn(
                 CycleEngine.MIN_LUTEAL_LENGTH,
                 CycleEngine.MAX_LUTEAL_LENGTH
             )
@@ -180,6 +213,199 @@ class CyclePreferencesRepository(private val context: Context) {
     suspend fun setShowCharts(enabled: Boolean) {
         context.cycleDataStore.edit { prefs ->
             prefs[Keys.SHOW_CHARTS] = enabled
+        }
+    }
+
+    suspend fun addPastPeriodStart(date: SimpleDate) {
+        context.cycleDataStore.edit { prefs ->
+            val anchorIso = prefs[Keys.LAST_PERIOD_START_ISO] ?: defaultLastPeriodStart.toIsoString()
+            val newIso = date.toIsoString()
+            // Past starts must be strictly earlier than the current cycle anchor.
+            if (newIso >= anchorIso) return@edit
+            val currentHistory = prefs[Keys.PERIOD_START_HISTORY]
+                ?.split(',')
+                ?.filter { it.isNotBlank() }
+                ?: emptyList()
+            val updated = (currentHistory + newIso)
+                .distinct()
+                .sortedDescending()
+                .take(CycleLearning.MAX_HISTORY)
+            prefs[Keys.PERIOD_START_HISTORY] = updated.joinToString(",")
+            CycleLearning.average(
+                CycleLearning.intervals(anchorIso = anchorIso, historyNewestFirst = updated)
+            )?.let { learned ->
+                prefs[Keys.AVERAGE_CYCLE_LENGTH] = learned.coerceIn(
+                    CycleEngine.MIN_CYCLE_LENGTH,
+                    CycleEngine.MAX_CYCLE_LENGTH
+                )
+            }
+            val ovulationIso = prefs[Keys.OVULATION_DATES_ISO]
+                ?.split(',')
+                ?.filter { it.isNotBlank() }
+                ?: emptyList()
+            CycleLearning.averageLutealLength(
+                CycleLearning.lutealIntervals(
+                    anchorIso = anchorIso,
+                    pastPeriodStartsIso = updated,
+                    ovulationDatesIso = ovulationIso
+                )
+            )?.let { learnedLuteal ->
+                prefs[Keys.AVERAGE_LUTEAL_LENGTH] = learnedLuteal.coerceIn(
+                    CycleEngine.MIN_LUTEAL_LENGTH,
+                    CycleEngine.MAX_LUTEAL_LENGTH
+                )
+            }
+        }
+    }
+
+    suspend fun removePastPeriodStart(date: SimpleDate) {
+        context.cycleDataStore.edit { prefs ->
+            val anchorIso = prefs[Keys.LAST_PERIOD_START_ISO] ?: return@edit
+            val targetIso = date.toIsoString()
+            val currentHistory = prefs[Keys.PERIOD_START_HISTORY]
+                ?.split(',')
+                ?.filter { it.isNotBlank() }
+                ?: emptyList()
+            val updated = currentHistory.filterNot { it == targetIso }
+            prefs[Keys.PERIOD_START_HISTORY] = updated.joinToString(",")
+            CycleLearning.average(
+                CycleLearning.intervals(anchorIso = anchorIso, historyNewestFirst = updated)
+            )?.let { learned ->
+                prefs[Keys.AVERAGE_CYCLE_LENGTH] = learned.coerceIn(
+                    CycleEngine.MIN_CYCLE_LENGTH,
+                    CycleEngine.MAX_CYCLE_LENGTH
+                )
+            }
+            val ovulationIso = prefs[Keys.OVULATION_DATES_ISO]
+                ?.split(',')
+                ?.filter { it.isNotBlank() }
+                ?: emptyList()
+            CycleLearning.averageLutealLength(
+                CycleLearning.lutealIntervals(
+                    anchorIso = anchorIso,
+                    pastPeriodStartsIso = updated,
+                    ovulationDatesIso = ovulationIso
+                )
+            )?.let { learnedLuteal ->
+                prefs[Keys.AVERAGE_LUTEAL_LENGTH] = learnedLuteal.coerceIn(
+                    CycleEngine.MIN_LUTEAL_LENGTH,
+                    CycleEngine.MAX_LUTEAL_LENGTH
+                )
+            }
+        }
+    }
+
+    suspend fun recordPeriodEnd(endDate: SimpleDate) {
+        context.cycleDataStore.edit { prefs ->
+            val startDate = prefs[Keys.LAST_PERIOD_START_ISO]?.let(SimpleDate::parseIso)
+                ?: defaultLastPeriodStart
+            val duration = CycleLearning.periodDurationForRange(startDate, endDate) ?: return@edit
+            val previousEnd = prefs[Keys.LAST_PERIOD_END_ISO]?.let(SimpleDate::parseIso)
+            val alreadyEndedThisCycle = previousEnd != null && previousEnd >= startDate
+            val currentDurations = prefs[Keys.PERIOD_DURATION_HISTORY]
+                ?.split(',')
+                ?.mapNotNull { it.toIntOrNull() }
+                ?: emptyList()
+            val updatedDurations = CycleLearning.withPeriodDuration(
+                historyNewestFirst = currentDurations,
+                durationDays = duration,
+                replaceHead = alreadyEndedThisCycle
+            )
+            prefs[Keys.LAST_PERIOD_END_ISO] = endDate.toIsoString()
+            prefs[Keys.PERIOD_DURATION_HISTORY] = updatedDurations.joinToString(",")
+            CycleLearning.averagePeriodDuration(updatedDurations)?.let { learned ->
+                prefs[Keys.TYPICAL_PERIOD_DURATION] = learned.coerceIn(
+                    CycleEngine.MIN_PERIOD_DURATION,
+                    CycleEngine.MAX_PERIOD_DURATION
+                )
+            }
+        }
+    }
+
+    suspend fun addOvulationDate(date: SimpleDate) {
+        context.cycleDataStore.edit { prefs ->
+            val anchorIso = prefs[Keys.LAST_PERIOD_START_ISO] ?: defaultLastPeriodStart.toIsoString()
+            val historyIso = prefs[Keys.PERIOD_START_HISTORY]
+                ?.split(',')
+                ?.filter { it.isNotBlank() }
+                ?: emptyList()
+            val currentOvulations = prefs[Keys.OVULATION_DATES_ISO]
+                ?.split(',')
+                ?.filter { it.isNotBlank() }
+                ?: emptyList()
+            val updated = CycleLearning.withNewOvulationDate(currentOvulations, date.toIsoString())
+            prefs[Keys.OVULATION_DATES_ISO] = updated.joinToString(",")
+            CycleLearning.averageLutealLength(
+                CycleLearning.lutealIntervals(
+                    anchorIso = anchorIso,
+                    pastPeriodStartsIso = historyIso,
+                    ovulationDatesIso = updated
+                )
+            )?.let { learnedLuteal ->
+                prefs[Keys.AVERAGE_LUTEAL_LENGTH] = learnedLuteal.coerceIn(
+                    CycleEngine.MIN_LUTEAL_LENGTH,
+                    CycleEngine.MAX_LUTEAL_LENGTH
+                )
+            }
+        }
+    }
+
+    suspend fun removeOvulationDate(date: SimpleDate) {
+        context.cycleDataStore.edit { prefs ->
+            val anchorIso = prefs[Keys.LAST_PERIOD_START_ISO] ?: return@edit
+            val targetIso = date.toIsoString()
+            val historyIso = prefs[Keys.PERIOD_START_HISTORY]
+                ?.split(',')
+                ?.filter { it.isNotBlank() }
+                ?: emptyList()
+            val currentOvulations = prefs[Keys.OVULATION_DATES_ISO]
+                ?.split(',')
+                ?.filter { it.isNotBlank() }
+                ?: emptyList()
+            val updated = currentOvulations.filterNot { it == targetIso }
+            prefs[Keys.OVULATION_DATES_ISO] = updated.joinToString(",")
+            CycleLearning.averageLutealLength(
+                CycleLearning.lutealIntervals(
+                    anchorIso = anchorIso,
+                    pastPeriodStartsIso = historyIso,
+                    ovulationDatesIso = updated
+                )
+            )?.let { learnedLuteal ->
+                prefs[Keys.AVERAGE_LUTEAL_LENGTH] = learnedLuteal.coerceIn(
+                    CycleEngine.MIN_LUTEAL_LENGTH,
+                    CycleEngine.MAX_LUTEAL_LENGTH
+                )
+            }
+        }
+    }
+
+    suspend fun restorePeriodStart(
+        previousStartDate: SimpleDate,
+        previousCycleLength: Int,
+        previousHistoryIso: List<String>,
+        previousPeriodEndDate: SimpleDate? = null,
+        previousPeriodDurations: List<Int> = emptyList(),
+        previousLutealLength: Int? = null
+    ) {
+        context.cycleDataStore.edit { prefs ->
+            prefs[Keys.LAST_PERIOD_START_ISO] = previousStartDate.toIsoString()
+            prefs[Keys.AVERAGE_CYCLE_LENGTH] = previousCycleLength.coerceIn(
+                CycleEngine.MIN_CYCLE_LENGTH,
+                CycleEngine.MAX_CYCLE_LENGTH
+            )
+            prefs[Keys.PERIOD_START_HISTORY] = previousHistoryIso.joinToString(",")
+            if (previousPeriodEndDate != null) {
+                prefs[Keys.LAST_PERIOD_END_ISO] = previousPeriodEndDate.toIsoString()
+            } else {
+                prefs.remove(Keys.LAST_PERIOD_END_ISO)
+            }
+            prefs[Keys.PERIOD_DURATION_HISTORY] = previousPeriodDurations.joinToString(",")
+            if (previousLutealLength != null) {
+                prefs[Keys.AVERAGE_LUTEAL_LENGTH] = previousLutealLength.coerceIn(
+                    CycleEngine.MIN_LUTEAL_LENGTH,
+                    CycleEngine.MAX_LUTEAL_LENGTH
+                )
+            }
         }
     }
 

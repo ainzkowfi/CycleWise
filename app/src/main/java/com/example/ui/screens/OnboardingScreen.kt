@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,16 +20,19 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,15 +55,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -77,6 +84,8 @@ import com.example.domain.model.CycleConfiguration
 import com.example.domain.model.CycleGoal
 import com.example.domain.model.SimpleDate
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Five-step guided onboarding: welcome, name, last period date, rhythm, focus.
@@ -124,6 +133,8 @@ fun OnboardingScreen(
         currentStep -= 1
     }
 
+    val isImeVisible = WindowInsets.isImeVisible
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -133,8 +144,11 @@ fun OnboardingScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .imePadding()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+                .consumeWindowInsets(innerPadding)
+                .padding(
+                    horizontal = 24.dp,
+                    vertical = if (isImeVisible) 8.dp else 16.dp
+                ),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             if (currentStep > 0) {
@@ -142,7 +156,7 @@ fun OnboardingScreen(
                     step = currentStep,
                     onBack = { currentStep -= 1 }
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(if (isImeVisible) 8.dp else 16.dp))
             }
 
             AnimatedContent(
@@ -194,11 +208,6 @@ fun OnboardingScreen(
                             } else {
                                 displayMonth += 1
                             }
-                        },
-                        onQuickSelect = { date ->
-                            selectedDate = date
-                            displayYear = date.year
-                            displayMonth = date.month
                         },
                         onSelectDate = { selectedDate = it },
                         onContinue = { currentStep = 3 }
@@ -291,7 +300,7 @@ private fun WelcomeStep(onGetStarted: () -> Unit) {
             textAlign = TextAlign.Center
         )
         Text(
-            text = "A calm, private guide to your cycle. Everything is calculated on your device: no account, no sign-up, and your details never leave your phone.",
+            text = "A calm, private guide to your cycle—no account or sign-up needed.",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -310,6 +319,7 @@ private fun WelcomeStep(onGetStarted: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun NameStep(
     userName: String,
@@ -317,15 +327,28 @@ private fun NameStep(
     onContinue: () -> Unit,
     onSkip: () -> Unit
 ) {
+    val isImeVisible = WindowInsets.isImeVisible
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    var isNameFocused by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isNameFocused, isImeVisible) {
+        if (isNameFocused && isImeVisible) {
+            delay(100)
+            bringIntoViewRequester.bringIntoView()
+        }
+    }
+
     Column(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(if (isImeVisible) 8.dp else 16.dp)
     ) {
         Column(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .verticalScroll(scrollState),
+            verticalArrangement = Arrangement.spacedBy(if (isImeVisible) 10.dp else 16.dp)
         ) {
             Text(
                 text = "PERSONALIZE",
@@ -338,7 +361,7 @@ private fun NameStep(
                 color = MaterialTheme.colorScheme.onBackground
             )
             Text(
-                text = "A first name or nickname is enough. It stays on this device and you can change it anytime.",
+                text = "A first name or nickname is enough. You can change it anytime.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -347,6 +370,16 @@ private fun NameStep(
                 onValueChange = onNameChange,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .bringIntoViewRequester(bringIntoViewRequester)
+                    .onFocusEvent { state ->
+                        isNameFocused = state.isFocused
+                        if (state.isFocused) {
+                            scope.launch {
+                                delay(120)
+                                bringIntoViewRequester.bringIntoView()
+                            }
+                        }
+                    }
                     .testTag("onboarding_name_input"),
                 placeholder = { Text("First name or nickname (optional)") },
                 singleLine = true,
@@ -387,7 +420,6 @@ private fun DateStep(
     displayMonth: Int,
     onPrevMonth: () -> Unit,
     onNextMonth: () -> Unit,
-    onQuickSelect: (SimpleDate) -> Unit,
     onSelectDate: (SimpleDate) -> Unit,
     onContinue: () -> Unit
 ) {
@@ -416,22 +448,6 @@ private fun DateStep(
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val twoWeeksAgo = today.plusDays(-13)
-                FilterChip(
-                    selected = selectedDate == today,
-                    onClick = { onQuickSelect(today) },
-                    label = { Text("Started today") },
-                    modifier = Modifier.testTag("onboarding_today_date_chip")
-                )
-                FilterChip(
-                    selected = selectedDate == twoWeeksAgo,
-                    onClick = { onQuickSelect(twoWeeksAgo) },
-                    label = { Text("Not sure (~2 wks ago)") },
-                    modifier = Modifier.testTag("onboarding_default_date_chip")
-                )
-            }
 
             InlineMonthCalendar(
                 year = displayYear,
@@ -609,7 +625,7 @@ private fun FocusStep(
             }
 
             Text(
-                text = "Private by design: your name and cycle details stay on your device. CycleWise is educational and not medical advice.",
+                text = "Private by design. CycleWise offers general education and is not medical advice.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

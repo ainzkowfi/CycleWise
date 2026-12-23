@@ -1,0 +1,156 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="200dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+
+    <!-- Soft warm sun halo behind the teacup -->
+    <path
+        android:fillColor="#E99A90"
+        android:fillAlpha="0.34"
+        android:pathData="M100,26C140.9,26 174,59.1 174,100C174,140.9 140.9,174 100,174C59.1,174 26,140.9 26,100C26,59.1 59.1,26 100,26Z" />
+
+    <!-- Soft arched hill / folded linen base -->
+    <path
+        android:fillColor="#E7DDD1"
+        android:fillAlpha="0.72"
+        android:pathData="M24,132C52,118 82,126 106,120C134,113 158,118 178,130C174,158 142,178 100,178C58,178 28,158 24,132Z" />
+
+    <!-- Terracotta folded blanket curve -->
+    <path
+        android:fillColor="#B85348"
+        android:fillAlpha="0.18"
+        android:pathData="M34,138C62,127 98,138 134,130C152,126 164,130 172,136C162,162 134,176 100,176C66,176 42,160 34,138Z" />
+
+    <!-- Arching chamomile leaf stem (left) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#6B231C"
+        android:strokeWidth="2.2"
+        android:strokeAlpha="0.58"
+        android:strokeLineCap="round"
+        android:pathData="M56,142C44,122 44,94 58,68" />
+    <path
+        android:fillColor="#B85348"
+        android:fillAlpha="0.55"
+        android:pathData="M48,114C34,112 28,100 34,94C44,94 50,104 48,114Z" />
+    <path
+        android:fillColor="#B85348"
+        android:fillAlpha="0.7"
+        android:pathData="M50,92C38,86 35,74 42,70C50,72 54,82 50,92Z" />
+    <path
+        android:fillColor="#E99A90"
+        android:fillAlpha="0.85"
+        android:pathData="M52,78C60,68 68,66 72,72C68,80 60,82 52,78Z" />
+
+    <!-- Delicate arching sprig (right) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#B85348"
+        android:strokeWidth="2"
+        android:strokeAlpha="0.5"
+        android:strokeLineCap="round"
+        android:pathData="M144,140C156,118 158,92 146,66" />
+    <path
+        android:fillColor="#E99A90"
+        android:fillAlpha="0.7"
+        android:pathData="M152,110C166,106 172,94 166,88C156,90 150,100 152,110Z" />
+    <path
+        android:fillColor="#B85348"
+        android:fillAlpha="0.5"
+        android:pathData="M150,86C162,80 165,68 158,64C150,66 146,76 150,86Z" />
+
+    <!-- Gentle steam wisps above teacup -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#B85348"
+        android:strokeWidth="2.4"
+        android:strokeAlpha="0.55"
+        android:strokeLineCap="round"
+        android:pathData="M86,86C80,76 92,68 86,58" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#B85348"
+        android:strokeWidth="2.4"
+        android:strokeAlpha="0.72"
+        android:strokeLineCap="round"
+        android:pathData="M100,82C94,70 106,62 100,50" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#E99A90"
+        android:strokeWidth="2.2"
+        android:strokeAlpha="0.82"
+        android:strokeLineCap="round"
+        android:pathData="M114,88C108,78 120,70 114,60" />
+
+    <!-- Teacup saucer -->
+    <path
+        android:fillColor="#FFFDF9"
+        android:strokeColor="#B85348"
+        android:strokeWidth="2.2"
+        android:strokeAlpha="0.55"
+        android:pathData="M58,140C58,146 76.8,151 100,151C123.2,151 142,146 142,140C142,136.5 123.2,134 100,134C76.8,134 58,136.5 58,140Z" />
+
+    <!-- Teacup handle -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#B85348"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:pathData="M128,104C144,103 145,126 127,128" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFDF9"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M128,106C139,106 140,123 128,125" />
+
+    <!-- Teacup ceramic body -->
+    <path
+        android:fillColor="#B85348"
+        android:pathData="M68,97L132,97C132,126 118,141 100,141C82,141 68,126 68,97Z" />
+
+    <!-- Highlight crescent on teacup -->
+    <path
+        android:fillColor="#E99A90"
+        android:fillAlpha="0.45"
+        android:pathData="M75,102L84,102C84,120 88,131 94,136C82,133 75,120 75,102Z" />
+
+    <!-- Editorial botanical emblem on the ceramic cup -->
+    <path
+        android:fillColor="#FFFDF9"
+        android:fillAlpha="0.92"
+        android:pathData="M100,111C95,116 95,123 100,128C105,123 105,116 100,111Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#B85348"
+        android:strokeWidth="1.2"
+        android:strokeLineCap="round"
+        android:pathData="M100,114L100,126" />
+
+    <!-- Cup rim and warm tea surface -->
+    <path
+        android:fillColor="#FFFDF9"
+        android:strokeColor="#6B231C"
+        android:strokeWidth="1.5"
+        android:strokeAlpha="0.35"
+        android:pathData="M68,97C68,92.8 82.3,89.5 100,89.5C117.7,89.5 132,92.8 132,97C132,101.2 117.7,104.5 100,104.5C82.3,104.5 68,101.2 68,97Z" />
+    <path
+        android:fillColor="#6B231C"
+        android:fillAlpha="0.58"
+        android:pathData="M74,97C74,94.2 85.6,92 100,92C114.4,92 126,94.2 126,97C126,99.8 114.4,102 100,102C85.6,102 74,99.8 74,97Z" />
+
+    <!-- Drifting warm rose petals -->
+    <path
+        android:fillColor="#B85348"
+        android:fillAlpha="0.72"
+        android:pathData="M66,52C60,46 64,38 72,42C76,48 72,54 66,52Z" />
+    <path
+        android:fillColor="#E99A90"
+        android:fillAlpha="0.9"
+        android:pathData="M134,58C138,50 148,50 148,58C144,64 136,64 134,58Z" />
+    <path
+        android:fillColor="#B85348"
+        android:fillAlpha="0.48"
+        android:pathData="M126,158C122,154 126,148 132,150C134,156 130,160 126,158Z" />
+</vector>

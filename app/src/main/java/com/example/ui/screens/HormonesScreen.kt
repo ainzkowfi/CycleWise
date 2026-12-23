@@ -49,6 +49,8 @@ import com.example.ui.components.GlossaryText
 import com.example.ui.components.HormoneCurveCanvas
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.components.Symptom30DayChartCard
+import com.example.domain.model.PhaseId
+import com.example.domain.model.SimpleDate
 import com.example.ui.theme.HormoneEstradiolColor
 import com.example.ui.theme.HormoneFshColor
 import com.example.ui.theme.HormoneLhColor
@@ -64,12 +66,20 @@ fun HormonesScreen(
     onTermClick: (GlossaryTerm) -> Unit = {},
     onSelectDay: (Int) -> Unit,
     onToggleHormone: (estrogen: Boolean?, progesterone: Boolean?, lh: Boolean?, fsh: Boolean?) -> Unit,
+    onOpenSymptoms: () -> Unit = {},
+    onDeleteLog: (Long) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val insight = uiState.dailyInsight ?: return
     val phaseColors = phaseColorsFor(insight.phase.id)
     val visible = uiState.visibleHormones
     val hairline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
+    val symptomSummary = remember(uiState.symptomLogs) {
+        SymptomHistoryStats.computeLast30Days(uiState.symptomLogs)
+    }
+    val recentLogs = remember(uiState.symptomLogs) {
+        uiState.symptomLogs.take(10)
+    }
 
     LazyColumn(
         modifier = modifier
@@ -97,6 +107,33 @@ fun HormonesScreen(
                     text = "Your 30-day symptom trends and logged history, followed by dynamic hormone curves.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        item {
+            Symptom30DayChartCard(
+                summary = symptomSummary,
+                activePhaseId = insight.phase.id,
+                hairline = hairline,
+                onOpenSymptoms = onOpenSymptoms,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 640.dp)
+                    .staggeredEntrance(1)
+            )
+        }
+
+        if (recentLogs.isNotEmpty()) {
+            item {
+                RecentSymptomLogsCard(
+                    logs = recentLogs,
+                    hairline = hairline,
+                    onDeleteLog = onDeleteLog,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 640.dp)
+                        .staggeredEntrance(1)
                 )
             }
         }
@@ -322,7 +359,7 @@ fun HormonesScreen(
             }
         }
 
-        item { Spacer(modifier = Modifier.height(10.dp)) }
+        item { Spacer(modifier = Modifier.height(10.dp + com.example.ui.LocalFloatingBottomBarPadding.current)) }
     }
 }
 
@@ -413,5 +450,79 @@ private fun HormoneReadoutStat(
             style = MaterialTheme.typography.labelSmall,
             color = accent
         )
+    }
+}
+
+@Composable
+private fun RecentSymptomLogsCard(
+    logs: List<SymptomLogEntity>,
+    hairline: Color,
+    onDeleteLog: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.testTag("recent_symptom_logs_card"),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.8.dp, hairline)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = "Recent Logged Symptoms",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(bottom = 6.dp)
+            )
+            logs.forEachIndexed { index, log ->
+                if (index > 0) {
+                    HorizontalDivider(thickness = 0.7.dp, color = hairline)
+                }
+                val phaseId = PhaseId.entries.firstOrNull { it.name == log.phaseId } ?: PhaseId.MENSTRUAL
+                val accent = phaseColorsFor(phaseId).accent
+                val displayDate = SimpleDate.parseIso(log.dateIso)?.toShortString() ?: log.dateIso
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(accent)
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = log.matchedSymptomTitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "$displayDate · Day ${log.cycleDay} · ${phaseId.shortLabel}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(
+                        onClick = { onDeleteLog(log.id) },
+                        modifier = Modifier.testTag("delete_symptom_log_${log.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.DeleteOutline,
+                            contentDescription = "Delete ${log.matchedSymptomTitle} log",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
     }
 }

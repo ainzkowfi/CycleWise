@@ -1,0 +1,50 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+
+    <!-- Delicate arching stem for corner watermarks (tinted in Compose) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#2A211E"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:pathData="M112,110C92,86 72,62 46,24" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#2A211E"
+        android:strokeWidth="1.4"
+        android:strokeLineCap="round"
+        android:pathData="M86,78C64,74 44,78 28,90" />
+
+    <!-- Graceful botanical leaves along the sprig -->
+    <path
+        android:fillColor="#2A211E"
+        android:fillAlpha="0.22"
+        android:pathData="M96,92C80,88 70,74 74,60C88,64 98,78 96,92Z" />
+    <path
+        android:fillColor="#2A211E"
+        android:fillAlpha="0.16"
+        android:pathData="M78,70C64,62 60,46 68,34C80,44 84,58 78,70Z" />
+    <path
+        android:fillColor="#2A211E"
+        android:fillAlpha="0.22"
+        android:pathData="M62,48C48,46 38,34 40,20C54,24 64,34 62,48Z" />
+    <path
+        android:fillColor="#2A211E"
+        android:fillAlpha="0.14"
+        android:pathData="M60,78C48,70 42,58 46,48C56,54 62,66 60,78Z" />
+    <path
+        android:fillColor="#2A211E"
+        android:fillAlpha="0.2"
+        android:pathData="M48,80C38,88 30,90 22,86C28,76 38,74 48,80Z" />
+
+    <!-- Fine center leaf veins -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#2A211E"
+        android:strokeWidth="1.1"
+        android:strokeLineCap="round"
+        android:pathData="M94,89L78,66 M76,66L69,40 M59,44L44,24" />
+</vector>

@@ -18,6 +18,8 @@ import com.example.data.update.BackgroundUpdateScheduler
 import com.example.data.update.GitHubUpdateChecker
 import com.example.data.update.UpdateCheckOutcome
 import com.example.data.update.UpdatePreferences
+import com.example.domain.engine.PersonalPhaseSymptomPatterns
+import com.example.domain.engine.SymptomHistoryStats
 import com.example.domain.model.CervicalFluidType
 import com.example.domain.model.CURRENT_WELCOME_SETUP_VERSION
 import com.example.domain.model.CycleConfiguration
@@ -79,6 +81,7 @@ data class CycleUiState(
     val symptomQuery: String = "",
     val symptomMatches: List<SymptomMatchResult> = emptyList(),
     val symptomLogs: List<SymptomLogEntity> = emptyList(),
+    val personalSymptomPatterns: PersonalPhaseSymptomPatterns = PersonalPhaseSymptomPatterns(),
     val dailySignals: List<DailySignalEntity> = emptyList(),
     val showSettingsSheet: Boolean = false,
     val appVersionName: String = BuildConfig.VERSION_NAME,
@@ -165,6 +168,7 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
         }
         val curve = repository.generateHormoneCurve(config)
         val matches = repository.matchSymptoms(interaction.query, activeInsight)
+        val patterns = SymptomHistoryStats.computePhasePatterns(logs)
 
         CycleUiState(
             isLoading = false,
@@ -178,6 +182,7 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
             symptomQuery = interaction.query,
             symptomMatches = matches,
             symptomLogs = logs,
+            personalSymptomPatterns = patterns,
             dailySignals = signals,
             showSettingsSheet = showSettings,
             appVersionName = BuildConfig.VERSION_NAME,
@@ -451,6 +456,17 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private data class PeriodUndoSnapshot(
+        val previousStartDate: SimpleDate,
+        val previousCycleLength: Int,
+        val previousHistoryIso: List<String>,
+        val previousPeriodEndDate: SimpleDate?,
+        val previousPeriodDurations: List<Int>,
+        val previousLutealLength: Int
+    )
+
+    private var lastPeriodUndoSnapshot: PeriodUndoSnapshot? = null
+
     /**
      * Re-anchors the cycle on a real period start. Predictions wrap forward
      * silently otherwise, which makes phases drift from reality when a
@@ -459,8 +475,19 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
     fun markPeriodStartedToday() {
         viewModelScope.launch {
             val current = uiState.value.configuration
+            val today = SimpleDate.today()
+            if (current.lastPeriodStartDate != today) {
+                lastPeriodUndoSnapshot = PeriodUndoSnapshot(
+                    previousStartDate = current.lastPeriodStartDate,
+                    previousCycleLength = current.averageCycleLength,
+                    previousHistoryIso = current.pastPeriodStarts.map { it.toIsoString() },
+                    previousPeriodEndDate = current.lastPeriodEndDate,
+                    previousPeriodDurations = current.recentPeriodDurations,
+                    previousLutealLength = current.averageLutealLength
+                )
+            }
             repository.saveConfiguration(
-                lastPeriodStartDate = SimpleDate.today(),
+                lastPeriodStartDate = today,
                 averageCycleLength = current.averageCycleLength,
                 typicalPeriodDuration = current.typicalPeriodDuration,
                 averageLutealLength = current.averageLutealLength,
@@ -469,6 +496,52 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
                 markOnboardingComplete = true
             )
             selectedDayOverride.value = null
+        }
+    }
+
+    fun undoMarkPeriodStartedToday() {
+        val snapshot = lastPeriodUndoSnapshot ?: return
+        lastPeriodUndoSnapshot = null
+        viewModelScope.launch {
+            repository.restorePeriodStart(
+                previousStartDate = snapshot.previousStartDate,
+                previousCycleLength = snapshot.previousCycleLength,
+                previousHistoryIso = snapshot.previousHistoryIso,
+                previousPeriodEndDate = snapshot.previousPeriodEndDate,
+                previousPeriodDurations = snapshot.previousPeriodDurations,
+                previousLutealLength = snapshot.previousLutealLength
+            )
+            selectedDayOverride.value = null
+        }
+    }
+
+    fun markPeriodEndedToday() {
+        viewModelScope.launch {
+            repository.recordPeriodEnd(SimpleDate.today())
+        }
+    }
+
+    fun addOvulationDate(date: SimpleDate) {
+        viewModelScope.launch {
+            repository.addOvulationDate(date)
+        }
+    }
+
+    fun removeOvulationDate(date: SimpleDate) {
+        viewModelScope.launch {
+            repository.removeOvulationDate(date)
+        }
+    }
+
+    fun addPastPeriodStart(date: SimpleDate) {
+        viewModelScope.launch {
+            repository.addPastPeriodStart(date)
+        }
+    }
+
+    fun removePastPeriodStart(date: SimpleDate) {
+        viewModelScope.launch {
+            repository.removePastPeriodStart(date)
         }
     }
 

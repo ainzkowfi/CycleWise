@@ -50,10 +50,12 @@ class ExampleRobolectricTest {
             composeRule.onAllNodesWithTag("today_hero_card").fetchSemanticsNodes().isNotEmpty()
         }
 
-        // Decluttered hero: warm subtitle with countdown + single-word phase labels under segmented bar
-        composeRule.onNodeWithTag("hero_warm_subtitle")
-            .assertIsDisplayed()
-            .assertTextContains("until next period", substring = true)
+        // Decluttered hero: cycle day heading without countdown subtitle + single-word phase labels under segmented bar
+        composeRule.onNodeWithTag("cycle_day_heading").assertIsDisplayed()
+        assertTrue(
+            composeRule.onAllNodesWithTag("hero_warm_subtitle")
+                .fetchSemanticsNodes().isEmpty()
+        )
         composeRule.onNodeWithTag("phase_legend_period").assertIsDisplayed()
         composeRule.onNodeWithTag("phase_legend_follicular").assertIsDisplayed()
         composeRule.onNodeWithTag("phase_legend_ovulation").assertIsDisplayed()

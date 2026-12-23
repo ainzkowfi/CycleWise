@@ -1,0 +1,47 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+
+    <!-- Soft sage aura circle for Care Movement section -->
+    <path
+        android:fillColor="#E4EFE7"
+        android:pathData="M48,10C69,10 86,27 86,48C86,69 69,86 48,86C27,86 10,69 10,48C10,27 27,10 48,10Z" />
+
+    <!-- Flowing editorial ribbon waves -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#4E6E58"
+        android:strokeWidth="2.4"
+        android:strokeAlpha="0.5"
+        android:strokeLineCap="round"
+        android:pathData="M16,60C30,46 44,70 58,54C68,42 74,40 82,42" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#C8842E"
+        android:strokeWidth="1.8"
+        android:strokeAlpha="0.65"
+        android:strokeLineCap="round"
+        android:pathData="M18,68C34,56 48,78 64,62C72,54 76,52 82,54" />
+
+    <!-- Warm sun dot -->
+    <path
+        android:fillColor="#EBB86B"
+        android:pathData="M48,21C53.5,21 58,25.5 58,31C58,36.5 53.5,41 48,41C42.5,41 38,36.5 38,31C38,25.5 42.5,21 48,21Z" />
+
+    <!-- Balanced lotus / movement petals -->
+    <path
+        android:fillColor="#4E6E58"
+        android:pathData="M48,64C39,54 40,36 48,28C56,36 57,54 48,64Z" />
+    <path
+        android:fillColor="#9AC2A6"
+        android:pathData="M46,64C32,62 24,50 24,38C36,40 44,50 46,64Z" />
+    <path
+        android:fillColor="#9AC2A6"
+        android:pathData="M50,64C64,62 72,50 72,38C60,40 52,50 50,64Z" />
+    <path
+        android:fillColor="#FFFDF9"
+        android:fillAlpha="0.72"
+        android:pathData="M48,60C44,53 44,42 48,36C52,42 52,53 48,60Z" />
+</vector>

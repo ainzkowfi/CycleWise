@@ -1,0 +1,101 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="200dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+
+    <!-- Warm golden sunlit halo -->
+    <path
+        android:fillColor="#EBB86B"
+        android:fillAlpha="0.32"
+        android:pathData="M100,22C143.1,22 178,56.9 178,100C178,143.1 143.1,178 100,178C56.9,178 22,143.1 22,100C22,56.9 56.9,22 100,22Z" />
+
+    <!-- Delicate radiating editorial sun rays -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#C8842E"
+        android:strokeWidth="2.2"
+        android:strokeAlpha="0.58"
+        android:strokeLineCap="round"
+        android:pathData="M100,18L100,32 M100,168L100,182 M18,100L32,100 M168,100L182,100 M42,42L52,52 M148,148L158,158 M158,42L148,52 M52,148L42,158" />
+
+    <!-- Soft inner cream disc -->
+    <path
+        android:fillColor="#FFFDF9"
+        android:fillAlpha="0.72"
+        android:pathData="M100,40C133.1,40 160,66.9 160,100C160,133.1 133.1,160 100,160C66.9,160 40,133.1 40,100C40,66.9 66.9,40 100,40Z" />
+
+    <!-- Subtle sage leaves framing the lower bloom -->
+    <path
+        android:fillColor="#4E6E58"
+        android:fillAlpha="0.72"
+        android:pathData="M96,138C72,156 46,154 34,136C56,120 82,122 96,138Z" />
+    <path
+        android:fillColor="#9AC2A6"
+        android:fillAlpha="0.82"
+        android:pathData="M104,138C128,156 154,154 166,136C144,120 118,122 104,138Z" />
+
+    <!-- Back layer warm amber petals -->
+    <path
+        android:fillColor="#EBB86B"
+        android:pathData="M100,98C80,74 84,42 100,34C116,42 120,74 100,98Z" />
+    <path
+        android:fillColor="#EBB86B"
+        android:pathData="M100,102C80,126 84,158 100,166C116,158 120,126 100,102Z" />
+    <path
+        android:fillColor="#EBB86B"
+        android:pathData="M98,100C74,80 42,84 34,100C42,116 74,120 98,100Z" />
+    <path
+        android:fillColor="#EBB86B"
+        android:pathData="M102,100C126,80 158,84 166,100C158,116 126,120 102,100Z" />
+
+    <!-- Diagonal glowing terracotta-gold petals -->
+    <path
+        android:fillColor="#C8842E"
+        android:fillAlpha="0.86"
+        android:pathData="M99,99C70,88 52,64 56,50C72,54 90,74 99,99Z" />
+    <path
+        android:fillColor="#C8842E"
+        android:fillAlpha="0.86"
+        android:pathData="M101,99C130,88 148,64 144,50C128,54 110,74 101,99Z" />
+    <path
+        android:fillColor="#E99A90"
+        android:fillAlpha="0.78"
+        android:pathData="M99,101C70,112 52,136 56,150C72,146 90,126 99,101Z" />
+    <path
+        android:fillColor="#E99A90"
+        android:fillAlpha="0.78"
+        android:pathData="M101,101C130,112 148,136 144,150C128,146 110,126 101,101Z" />
+
+    <!-- Inner ivory petal ring -->
+    <path
+        android:fillColor="#FFFDF9"
+        android:fillAlpha="0.9"
+        android:pathData="M100,98C90,82 92,64 100,58C108,64 110,82 100,98Z" />
+    <path
+        android:fillColor="#FFFDF9"
+        android:fillAlpha="0.9"
+        android:pathData="M100,102C90,118 92,136 100,142C108,136 110,118 100,102Z" />
+    <path
+        android:fillColor="#FFFDF9"
+        android:fillAlpha="0.9"
+        android:pathData="M98,100C82,90 64,92 58,100C64,108 82,110 98,100Z" />
+    <path
+        android:fillColor="#FFFDF9"
+        android:fillAlpha="0.9"
+        android:pathData="M102,100C118,90 136,92 142,100C136,108 118,110 102,100Z" />
+
+    <!-- Center warm sun core -->
+    <path
+        android:fillColor="#C8842E"
+        android:pathData="M100,79C111.6,79 121,88.4 121,100C121,111.6 111.6,121 100,121C88.4,121 79,111.6 79,100C79,88.4 88.4,79 100,79Z" />
+    <path
+        android:fillColor="#EBB86B"
+        android:pathData="M100,85C108.3,85 115,91.7 115,100C115,108.3 108.3,115 100,115C91.7,115 85,108.3 85,100C85,91.7 91.7,85 100,85Z" />
+
+    <!-- Tiny pollen accent dots -->
+    <path
+        android:fillColor="#5D3A08"
+        android:fillAlpha="0.55"
+        android:pathData="M95,94C96.1,94 97,94.9 97,96C97,97.1 96.1,98 95,98C93.9,98 93,97.1 93,96C93,94.9 93.9,94 95,94Z M106,96C107.1,96 108,96.9 108,98C108,99.1 107.1,100 106,100C104.9,100 104,99.1 104,98C104,96.9 104.9,96 106,96Z M99,105C100.1,105 101,105.9 101,107C101,108.1 100.1,109 99,109C97.9,109 97,108.1 97,107C97,105.9 97.9,105 99,105Z" />
+</vector>

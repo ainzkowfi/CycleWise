@@ -1,0 +1,21 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Botanical flame / metabolic warmth emblem -->
+    <path
+        android:fillColor="#C8842E"
+        android:fillAlpha="0.22"
+        android:strokeColor="#C8842E"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M12,3C14,6.8 18,9.6 18,14.2C18,17.8 15.3,20.5 12,20.5C8.7,20.5 6,17.8 6,14.2C6,11.8 7.3,9.8 8.8,8.3C9,10 9.8,10.9 10.6,11.2C10.1,8.5 10.6,5.6 12,3Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#B85348"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:pathData="M12,13C10.8,14.4 10.8,16.4 12,17.6C13.2,16.4 13.2,14.4 12,13Z" />
+</vector>

@@ -26,6 +26,22 @@ data class Symptom30DaySummary(
     val topSymptoms: List<SymptomFrequencyItem>
 )
 
+data class PersonalPhaseSymptomPatterns(
+    val byPhase: Map<PhaseId, List<SymptomFrequencyItem>> = emptyMap()
+) {
+    fun forPhase(phaseId: PhaseId): List<SymptomFrequencyItem> = byPhase[phaseId].orEmpty()
+
+    fun countFor(phaseId: PhaseId, symptomTitle: String): Int {
+        return byPhase[phaseId]
+            ?.firstOrNull { it.symptomTitle == symptomTitle }
+            ?.count ?: 0
+    }
+
+    fun recurringForPhase(phaseId: PhaseId, minCount: Int = 2): List<SymptomFrequencyItem> {
+        return forPhase(phaseId).filter { it.count >= minCount }
+    }
+}
+
 object SymptomHistoryStats {
 
     const val WINDOW_DAYS = 30
@@ -90,6 +106,29 @@ object SymptomHistoryStats {
             dailyBuckets = dailyBuckets,
             topSymptoms = topSymptoms
         )
+    }
+
+    /**
+     * Groups all logged symptoms by cycle phase so recurring personal patterns
+     * can be surfaced directly in each phase.
+     */
+    fun computePhasePatterns(logs: List<SymptomLogEntity>): PersonalPhaseSymptomPatterns {
+        if (logs.isEmpty()) return PersonalPhaseSymptomPatterns()
+        val grouped = logs
+            .groupBy { parsePhase(it.phaseId) }
+            .mapValues { (phaseId, phaseLogs) ->
+                phaseLogs
+                    .groupBy { it.matchedSymptomTitle }
+                    .map { (title, entries) ->
+                        SymptomFrequencyItem(
+                            symptomTitle = title,
+                            count = entries.size,
+                            primaryPhaseId = phaseId
+                        )
+                    }
+                    .sortedWith(compareByDescending<SymptomFrequencyItem> { it.count }.thenBy { it.symptomTitle })
+            }
+        return PersonalPhaseSymptomPatterns(byPhase = grouped)
     }
 
     private fun parsePhase(raw: String): PhaseId {

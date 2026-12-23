@@ -1,0 +1,53 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+
+    <!-- Warm botanical bowl emblem for Care Nutrition section -->
+    <path
+        android:fillColor="#FAEDD7"
+        android:pathData="M48,10C69,10 86,27 86,48C86,69 69,86 48,86C27,86 10,69 10,48C10,27 27,10 48,10Z" />
+
+    <!-- Rising herbal steam curls -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#B85348"
+        android:strokeWidth="1.8"
+        android:strokeAlpha="0.58"
+        android:strokeLineCap="round"
+        android:pathData="M38,34C35,28 41,24 38,18 M50,32C47,25 53,21 50,15" />
+
+    <!-- Crisp sage leafy greens peeking from the bowl -->
+    <path
+        android:fillColor="#4E6E58"
+        android:pathData="M44,48C28,46 20,34 24,24C36,26 44,36 44,48Z" />
+    <path
+        android:fillColor="#9AC2A6"
+        android:pathData="M46,48C50,32 62,24 72,28C68,40 58,48 46,48Z" />
+
+    <!-- Citrus wedge accent -->
+    <path
+        android:fillColor="#C8842E"
+        android:pathData="M32,48C32,39.2 39.2,32 48,32C56.8,32 64,39.2 64,48Z" />
+    <path
+        android:fillColor="#EBB86B"
+        android:pathData="M36,48C36,41.4 41.4,36 48,36C54.6,36 60,41.4 60,48Z" />
+
+    <!-- Ceramic bowl body -->
+    <path
+        android:fillColor="#B85348"
+        android:pathData="M18,48L78,48C76,66 64,76 48,76C32,76 20,66 18,48Z" />
+    <path
+        android:fillColor="#E99A90"
+        android:fillAlpha="0.45"
+        android:pathData="M24,52L32,52C33,61 36,67 41,71C31,69 25,62 24,52Z" />
+    <path
+        android:fillColor="#FFFDF9"
+        android:pathData="M18,48L78,48C78,46 18,46 18,48Z" />
+    <!-- Foot ring -->
+    <path
+        android:fillColor="#6B231C"
+        android:fillAlpha="0.65"
+        android:pathData="M36,75L60,75L58,79L38,79Z" />
+</vector>

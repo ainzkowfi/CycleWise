@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,10 +49,12 @@ import androidx.compose.material.icons.outlined.Opacity
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,12 +72,14 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -92,6 +97,9 @@ import com.example.ui.components.PhaseCalendarCard
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.components.CycleMotion
 import com.example.ui.components.PhaseProportionBar
+import com.example.ui.theme.AmberDeep
+import com.example.ui.theme.AmberGold
+import com.example.ui.theme.AmberSoft
 import com.example.ui.theme.HormoneEstradiolColor
 import com.example.ui.theme.HormoneLhColor
 import com.example.ui.theme.HormoneProgesteroneColor
@@ -113,6 +121,7 @@ fun TodayScreen(
     onStartWelcomeSetup: () -> Unit = {},
     onDismissWelcomeAwareness: () -> Unit = {},
     onPeriodStartedToday: () -> Unit = {},
+    onPeriodEndedToday: () -> Unit = {},
     onSelectDay: (Int) -> Unit = {},
     onResetToToday: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -177,11 +186,11 @@ fun TodayScreen(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.Bottom
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
                             text = if (userName.isNotBlank()) "$greeting, $userName" else greeting,
@@ -214,52 +223,54 @@ fun TodayScreen(
                             }
                         }
 
-                        val daysLabel = if (insight.daysUntilNextPeriod == 1) {
-                            "1 day until next period"
-                        } else {
-                            "${insight.daysUntilNextPeriod} days until next period"
+                        if (insight.isFertileWindow) {
+                            Surface(
+                                color = phaseColors.container,
+                                border = BorderStroke(
+                                    width = 1.2.dp,
+                                    color = phaseColors.accent.copy(alpha = 0.55f)
+                                ),
+                                shape = RoundedCornerShape(50.dp),
+                                modifier = Modifier.testTag("fertile_window_badge")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(phaseColors.accent)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.fertile_window_badge),
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 0.1.sp
+                                        ),
+                                        color = phaseColors.onContainer,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                         }
-
-                        Text(
-                            text = daysLabel,
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontFeatureSettings = "tnum"
-                            ),
-                            color = phaseColors.accent,
-                            modifier = Modifier.testTag("hero_warm_subtitle")
-                        )
                     }
 
-                    // Signature phase orb: the cycle-progress ring around the
-                    // spot illustration. Whole-cycle progress, phase-tinted.
+                    // Soft botanical backdrop behind the phase illustration
+                    // (progress lives solely in PhaseProportionBar below).
                     Box(
                         modifier = Modifier
-                            .size(128.dp)
+                            .size(152.dp)
                             .testTag("phase_orb"),
                         contentAlignment = Alignment.Center
                     ) {
-                        val cycleProgress =
-                            (insight.cycleDay.toFloat() / insight.cycleLength.toFloat()).coerceIn(0f, 1f)
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val strokeWidth = 7.dp.toPx()
-                            drawCircle(
-                                color = phaseColors.container,
-                                style = Stroke(width = strokeWidth)
-                            )
-                            drawArc(
-                                color = phaseColors.accent,
-                                startAngle = -90f,
-                                sweepAngle = 360f * cycleProgress,
-                                useCenter = false,
-                                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-                            )
-                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(12.dp)
                                 .clip(CircleShape)
-                                .background(phaseColors.container.copy(alpha = 0.45f))
+                                .background(phaseColors.container.copy(alpha = 0.62f))
                         )
                         Crossfade(
                             targetState = insight.phase.id,
@@ -267,7 +278,7 @@ fun TodayScreen(
                             label = "hero_illustration",
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(18.dp)
+                                .padding(6.dp)
                         ) { phaseId ->
                             Image(
                                 painter = painterResource(id = illustrationForPhase(phaseId)),
@@ -279,8 +290,7 @@ fun TodayScreen(
                     }
                 }
 
-                val showBadges = insight.isFertileWindow ||
-                    insight.onHormonalBirthControl ||
+                val showBadges = insight.onHormonalBirthControl ||
                     insight.bbtConfirmedOvulation ||
                     (insight.loggedCervicalFluid == CervicalFluidType.EGG_WHITE && !insight.onHormonalBirthControl)
 
@@ -289,26 +299,6 @@ fun TodayScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (insight.isFertileWindow) {
-                            Surface(
-                                color = phaseColors.container,
-                                shape = RoundedCornerShape(50.dp),
-                                modifier = Modifier.testTag("fertile_window_badge")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = "Fertile Window",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = phaseColors.onContainer,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
                         if (insight.onHormonalBirthControl) {
                             MetricPill(
                                 icon = Icons.Outlined.VerifiedUser,
@@ -337,6 +327,143 @@ fun TodayScreen(
                     boundaries = boundaries,
                     selectedCycleDay = insight.cycleDay
                 )
+
+                val today = SimpleDate.today()
+                val config = uiState.configuration
+                val daysSinceStart = config.lastPeriodStartDate.daysUntil(today)
+                val periodAlreadyLoggedToday = config.lastPeriodStartDate == today
+                val inPeriodEndWindow = daysSinceStart in 1..(config.typicalPeriodDuration + 4) &&
+                    !config.isCurrentPeriodEnded
+                val periodEndedLogged = daysSinceStart in 1..9 && config.isCurrentPeriodEnded
+
+                when {
+                    periodAlreadyLoggedToday -> {
+                        Surface(
+                            shape = RoundedCornerShape(50.dp),
+                            color = phaseColors.container.copy(alpha = 0.72f),
+                            border = BorderStroke(0.8.dp, phaseColors.accent.copy(alpha = 0.3f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("today_period_logged_badge")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = phaseColors.accent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Period started today · Logged",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = phaseColors.onContainer
+                                )
+                            }
+                        }
+                    }
+
+                    inPeriodEndWindow -> {
+                        Button(
+                            onClick = onPeriodEndedToday,
+                            shape = RoundedCornerShape(50.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            elevation = ButtonDefaults.buttonElevation(
+                                defaultElevation = 2.dp,
+                                pressedElevation = 0.dp
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .testTag("today_period_ended_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Period Ended Today",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                            )
+                        }
+                    }
+
+                    periodEndedLogged -> {
+                        val loggedDays = config.lastPeriodEndDate?.let { end ->
+                            config.lastPeriodStartDate.daysUntil(end) + 1
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(50.dp),
+                            color = phaseColors.container.copy(alpha = 0.72f),
+                            border = BorderStroke(0.8.dp, phaseColors.accent.copy(alpha = 0.3f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("today_period_ended_badge")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = phaseColors.accent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (loggedDays != null) {
+                                        "Period lasted $loggedDays days · Logged"
+                                    } else {
+                                        "Period ended · Logged"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = phaseColors.onContainer
+                                )
+                            }
+                        }
+                    }
+
+                    else -> {
+                        Button(
+                            onClick = onPeriodStartedToday,
+                            shape = RoundedCornerShape(50.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            elevation = ButtonDefaults.buttonElevation(
+                                defaultElevation = 2.dp,
+                                pressedElevation = 0.dp
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .testTag("today_period_started_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Opacity,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Period Started Today",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -347,7 +474,8 @@ fun TodayScreen(
             item {
                 Surface(
                     shape = MaterialTheme.shapes.medium,
-                    color = phaseColors.container.copy(alpha = 0.55f),
+                    color = phaseColors.container.copy(alpha = 0.65f),
+                    border = BorderStroke(0.8.dp, phaseColors.accent.copy(alpha = 0.28f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 640.dp)
@@ -419,7 +547,8 @@ fun TodayScreen(
             item {
                 Surface(
                     shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    color = AmberSoft.copy(alpha = 0.78f),
+                    border = BorderStroke(0.9.dp, AmberGold.copy(alpha = 0.35f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 640.dp)
@@ -438,13 +567,13 @@ fun TodayScreen(
                                 modifier = Modifier
                                     .size(42.dp)
                                     .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surface),
+                                    .background(AmberGold.copy(alpha = 0.14f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.CalendarMonth,
                                     contentDescription = null,
-                                    tint = phaseColors.accent,
+                                    tint = AmberDeep,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -455,7 +584,7 @@ fun TodayScreen(
                                 Text(
                                     text = "Your period may be late",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = AmberDeep
                                 )
                                 Text(
                                     text = "It's been $daysSince days since ${config.lastPeriodStartDate.toDisplayString()}, and your cycle average is ${config.averageCycleLength} days. Cycles vary, but if your period has started, logging the real date keeps your phases accurate.",
@@ -464,14 +593,7 @@ fun TodayScreen(
                                 )
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = onPeriodStartedToday,
-                                shape = RoundedCornerShape(50.dp),
-                                modifier = Modifier.testTag("period_started_today_button")
-                            ) {
-                                Text("It started today")
-                            }
+                        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                             TextButton(
                                 onClick = { lateDismissed = true },
                                 modifier = Modifier.testTag("late_period_not_yet_button")
@@ -570,18 +692,18 @@ fun TodayScreen(
             )
         }
 
-        item { Spacer(modifier = Modifier.height(10.dp)) }
+        item { Spacer(modifier = Modifier.height(10.dp + com.example.ui.LocalFloatingBottomBarPadding.current)) }
     }
 }
 
 /**
- * Curated phase-to-illustration map. Swap ids here to use custom per-phase art later.
+ * Distinct botanical-editorial VectorDrawable for each cycle phase.
  */
 private fun illustrationForPhase(phaseId: PhaseId): Int = when (phaseId) {
-    PhaseId.MENSTRUAL -> R.drawable.undraw_reading
-    PhaseId.FOLLICULAR -> R.drawable.undraw_woman
-    PhaseId.OVULATORY -> R.drawable.undraw_woman
-    PhaseId.LUTEAL -> R.drawable.undraw_reading
+    PhaseId.MENSTRUAL -> R.drawable.art_phase_menstrual
+    PhaseId.FOLLICULAR -> R.drawable.art_phase_follicular
+    PhaseId.OVULATORY -> R.drawable.art_phase_ovulatory
+    PhaseId.LUTEAL -> R.drawable.art_phase_luteal
 }
 
 @Composable
@@ -632,10 +754,21 @@ private fun DailyInsightCard(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface
     ) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Image(
+                painter = painterResource(id = R.drawable.art_motif_bloom_arc),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(phaseColors.accent),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(92.dp)
+                    .alpha(0.22f)
+            )
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
             AnimatedContent(
                 targetState = insight.headline to insight.warmSummary,
                 transitionSpec = {
@@ -746,6 +879,7 @@ private fun DailyInsightCard(
         }
     }
 }
+}
 
 @Composable
 private fun AnimatedHormoneBar(
@@ -843,13 +977,13 @@ private fun PhysiologySnapshotCard(
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 PhysiologyStat(
-                    icon = Icons.Filled.Thermostat,
+                    iconRes = R.drawable.ic_phys_bbt,
                     label = "Basal Temp",
                     value = bbtFormatted,
                     modifier = Modifier.weight(1f)
                 )
                 PhysiologyStat(
-                    icon = Icons.Filled.Bolt,
+                    iconRes = R.drawable.ic_phys_metabolism,
                     label = "Metabolism",
                     value = kcalFormatted,
                     modifier = Modifier.weight(1f)
@@ -863,13 +997,13 @@ private fun PhysiologySnapshotCard(
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 PhysiologyStat(
-                    icon = Icons.Filled.Favorite,
+                    iconRes = R.drawable.ic_phys_insulin,
                     label = "Insulin Sensitivity",
                     value = state.insulinSensitivity,
                     modifier = Modifier.weight(1f)
                 )
                 PhysiologyStat(
-                    icon = Icons.Filled.Psychology,
+                    iconRes = R.drawable.ic_phys_neuro,
                     label = "Brain Messengers",
                     value = state.primaryNeurotransmitters.joinToString(" · "),
                     modifier = Modifier.weight(1f)
@@ -883,7 +1017,7 @@ private fun PhysiologySnapshotCard(
 
 @Composable
 private fun PhysiologyStat(
-    icon: ImageVector,
+    iconRes: Int,
     label: String,
     value: String,
     modifier: Modifier = Modifier
@@ -894,13 +1028,12 @@ private fun PhysiologyStat(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(
-                imageVector = icon,
+            Image(
+                painter = painterResource(id = iconRes),
                 contentDescription = null,
-                modifier = Modifier.size(14.dp),
-                tint = MaterialTheme.colorScheme.primary
+                modifier = Modifier.size(18.dp)
             )
             Text(
                 text = label,
@@ -931,49 +1064,61 @@ private fun ExpectedReactionsCard(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface
     ) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = "What your body may be doing",
-                style = MaterialTheme.typography.labelSmall,
-                color = phaseColors.accent
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Image(
+                painter = painterResource(id = R.drawable.art_motif_leaf_sprig),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(phaseColors.accent),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(88.dp)
+                    .alpha(0.18f)
             )
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "What your body may be doing",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = phaseColors.accent
+                )
 
-            insight.expectedReactions.forEach { reaction ->
-                Row(
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .padding(top = 7.dp)
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(phaseColors.accent)
-                    )
-                    GlossaryText(
-                        text = reaction,
-                        onTermClick = onTermClick,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                insight.expectedReactions.forEach { reaction ->
+                    Row(
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 7.dp)
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(phaseColors.accent)
+                        )
+                        GlossaryText(
+                            text = reaction,
+                            onTermClick = onTermClick,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
-            }
 
-            AnimatedVisibility(visible = insight.phase.commonSymptoms.isNotEmpty()) {
-                TextButton(
-                    onClick = { onInspectSymptom(null) },
-                    modifier = Modifier.testTag("why_feeling_this_button")
-                ) {
-                    Text("Noticing a symptom? Check why it happens")
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
+                AnimatedVisibility(visible = insight.phase.commonSymptoms.isNotEmpty()) {
+                    TextButton(
+                        onClick = { onInspectSymptom(null) },
+                        modifier = Modifier.testTag("why_feeling_this_button")
+                    ) {
+                        Text("Noticing a symptom? Check why it happens")
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }

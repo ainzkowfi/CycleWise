@@ -74,6 +74,44 @@ class CycleRepository(
         prefsRepo.updateUserName(name)
     }
 
+    suspend fun addPastPeriodStart(date: SimpleDate) {
+        prefsRepo.addPastPeriodStart(date)
+    }
+
+    suspend fun removePastPeriodStart(date: SimpleDate) {
+        prefsRepo.removePastPeriodStart(date)
+    }
+
+    suspend fun recordPeriodEnd(endDate: SimpleDate) {
+        prefsRepo.recordPeriodEnd(endDate)
+    }
+
+    suspend fun addOvulationDate(date: SimpleDate) {
+        prefsRepo.addOvulationDate(date)
+    }
+
+    suspend fun removeOvulationDate(date: SimpleDate) {
+        prefsRepo.removeOvulationDate(date)
+    }
+
+    suspend fun restorePeriodStart(
+        previousStartDate: SimpleDate,
+        previousCycleLength: Int,
+        previousHistoryIso: List<String>,
+        previousPeriodEndDate: SimpleDate? = null,
+        previousPeriodDurations: List<Int> = emptyList(),
+        previousLutealLength: Int? = null
+    ) {
+        prefsRepo.restorePeriodStart(
+            previousStartDate = previousStartDate,
+            previousCycleLength = previousCycleLength,
+            previousHistoryIso = previousHistoryIso,
+            previousPeriodEndDate = previousPeriodEndDate,
+            previousPeriodDurations = previousPeriodDurations,
+            previousLutealLength = previousLutealLength
+        )
+    }
+
     fun calculateInsightForDate(
         config: CycleConfiguration,
         targetDate: SimpleDate,

@@ -331,7 +331,15 @@ data class CycleConfiguration(
     /** Past logged period starts (newest first), used for the calendar and learning. */
     val pastPeriodStarts: List<SimpleDate> = emptyList(),
     /** Observed cycle lengths from logged starts, newest first. */
-    val recentCycleLengths: List<Int> = emptyList()
+    val recentCycleLengths: List<Int> = emptyList(),
+    /** Logged end date of the most recent period (used to learn bleeding duration). */
+    val lastPeriodEndDate: SimpleDate? = null,
+    /** Observed period durations in days, newest first. */
+    val recentPeriodDurations: List<Int> = emptyList(),
+    /** Recorded ovulation dates (newest first), used to learn luteal phase length. */
+    val ovulationDates: List<SimpleDate> = emptyList(),
+    /** Observed luteal phase lengths in days, newest first. */
+    val recentLutealLengths: List<Int> = emptyList()
 ) {
     /** Average of recent observed cycles, or null before the app has learned any. */
     val learnedCycleLength: Int?
@@ -340,6 +348,18 @@ data class CycleConfiguration(
     /** Spread in days between recent cycles (e.g. 3 for a ±3-day range), or null. */
     val cycleLengthVariability: Int?
         get() = com.example.domain.engine.CycleLearning.variability(recentCycleLengths)
+
+    /** Average of recent observed period durations, or null before any are logged. */
+    val learnedPeriodDuration: Int?
+        get() = com.example.domain.engine.CycleLearning.averagePeriodDuration(recentPeriodDurations)
+
+    /** Average of recent observed luteal phases, or null before any are paired with a period start. */
+    val learnedLutealLength: Int?
+        get() = com.example.domain.engine.CycleLearning.averageLutealLength(recentLutealLengths)
+
+    /** True when the current period start has already had an end date logged. */
+    val isCurrentPeriodEnded: Boolean
+        get() = lastPeriodEndDate != null && lastPeriodEndDate >= lastPeriodStartDate
 
     /**
      * True when this install completed setup before ever seeing the guided

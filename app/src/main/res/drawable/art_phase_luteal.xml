@@ -1,0 +1,85 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="200dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+
+    <!-- Soft dusk plum backdrop aura -->
+    <path
+        android:fillColor="#C9A9CF"
+        android:fillAlpha="0.32"
+        android:pathData="M100,26C140.9,26 174,59.1 174,100C174,140.9 140.9,174 100,174C59.1,174 26,140.9 26,100C26,59.1 59.1,26 100,26Z" />
+
+    <!-- Layered rolling dusk clouds/hills -->
+    <path
+        android:fillColor="#E7DDD1"
+        android:fillAlpha="0.72"
+        android:pathData="M24,136C48,120 76,130 104,122C132,114 156,120 176,134C166,162 136,178 100,178C64,178 34,162 24,136Z" />
+    <path
+        android:fillColor="#7A5980"
+        android:fillAlpha="0.22"
+        android:pathData="M34,146C62,134 94,144 128,136C148,131 162,136 170,144C158,166 132,176 100,176C68,176 44,164 34,146Z" />
+
+    <!-- Graceful plum crescent moon -->
+    <path
+        android:fillColor="#7A5980"
+        android:pathData="M112,42C85,44 64,66 64,94C64,122 86,145 115,145C127,145 138,141 147,134C139,138 130,140 120,140C92,140 70,118 70,90C70,69 83,51 101,44C104.5,43 108.2,42.3 112,42Z" />
+    <!-- Fuller glowing inner crescent body -->
+    <path
+        android:fillColor="#C9A9CF"
+        android:pathData="M110,43C85.5,47 68,69 68,94C68,121 89,142 116,142C127,142 138,138 146,132C137,135 127,136 117,134C95,129 82,107 87,84C90,67 100,52 114,44C112.7,43.5 111.3,43.2 110,43Z" />
+
+    <!-- Fine crescent rim highlight -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFDF9"
+        android:strokeWidth="2"
+        android:strokeAlpha="0.65"
+        android:strokeLineCap="round"
+        android:pathData="M104,48C86,55 74,73 74,94C74,114 86,130 104,136" />
+
+    <!-- Four-point warm golden stars -->
+    <path
+        android:fillColor="#C8842E"
+        android:pathData="M138,60L141,69L150,72L141,75L138,84L135,75L126,72L135,69Z" />
+    <path
+        android:fillColor="#EBB86B"
+        android:pathData="M122,42L124,48L130,50L124,52L122,58L120,52L114,50L120,48Z" />
+    <path
+        android:fillColor="#C8842E"
+        android:fillAlpha="0.72"
+        android:pathData="M150,96L151.8,100.2L156,102L151.8,103.8L150,108L148.2,103.8L144,102L148.2,100.2Z" />
+
+    <!-- Winding autumn/dusk botanical branch across base -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#3E2444"
+        android:strokeWidth="2.2"
+        android:strokeAlpha="0.62"
+        android:strokeLineCap="round"
+        android:pathData="M38,128C62,118 82,126 106,120C128,114 146,120 162,128" />
+
+    <!-- Plum and amber drifting leaves -->
+    <path
+        android:fillColor="#7A5980"
+        android:fillAlpha="0.82"
+        android:pathData="M56,122C46,110 42,96 50,88C60,94 64,108 56,122Z" />
+    <path
+        android:fillColor="#B85348"
+        android:fillAlpha="0.62"
+        android:pathData="M68,122C66,110 72,100 82,98C84,108 78,118 68,122Z" />
+    <path
+        android:fillColor="#EBB86B"
+        android:fillAlpha="0.86"
+        android:pathData="M126,118C128,106 138,100 148,104C144,114 134,120 126,118Z" />
+    <path
+        android:fillColor="#C9A9CF"
+        android:fillAlpha="0.92"
+        android:pathData="M140,124C148,116 158,116 162,122C156,128 148,128 140,124Z" />
+
+    <!-- Tiny floating berry/dew dots -->
+    <path
+        android:fillColor="#FFFDF9"
+        android:fillAlpha="0.9"
+        android:pathData="M52,66C54.2,66 56,67.8 56,70C56,72.2 54.2,74 52,74C49.8,74 48,72.2 48,70C48,67.8 49.8,66 52,66Z M158,76C159.7,76 161,77.3 161,79C161,80.7 159.7,82 158,82C156.3,82 155,80.7 155,79C155,77.3 156.3,76 158,76Z" />
+</vector>

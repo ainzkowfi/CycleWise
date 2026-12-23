@@ -325,12 +325,20 @@ object PhysiologyKnowledgeBase {
         }
     }
 
-    fun headlineFor(subPhaseId: SubPhaseId): String = when (subPhaseId) {
+    fun headlineFor(
+        subPhaseId: SubPhaseId,
+        cycleDay: Int = 0,
+        predictedOvulationDay: Int = 0
+    ): String = when (subPhaseId) {
         SubPhaseId.MENSTRUAL_EARLY -> "Soft Landing & Deep Rest"
         SubPhaseId.MENSTRUAL_LATE -> "Turning the Corner Toward Renewal"
         SubPhaseId.FOLLICULAR_EARLY -> "Fresh Clarity & Gentle Momentum"
         SubPhaseId.FOLLICULAR_LATE -> "Rising Energy & Radiant Focus"
-        SubPhaseId.OVULATORY_PEAK -> "Peak Glow, Connection & Vitality"
+        SubPhaseId.OVULATORY_PEAK -> when {
+            cycleDay in 1 until predictedOvulationDay -> "LH Surge & Building Peak"
+            cycleDay > predictedOvulationDay && predictedOvulationDay > 0 -> "Gentle Shift After Ovulation"
+            else -> "Peak Glow & Egg Release"
+        }
         SubPhaseId.LUTEAL_EARLY -> "Grounded Warmth & Steady Rhythm"
         SubPhaseId.LUTEAL_LATE_PMS -> "Tender Edges & Extra Nourishment"
     }
@@ -344,8 +352,14 @@ object PhysiologyKnowledgeBase {
             "On Day $cycleDay, estradiol is beginning its upward climb while insulin sensitivity is high. Your brain welcomes extra dopamine and serotonin signaling, making focus and fresh routines feel lighter."
         SubPhaseId.FOLLICULAR_LATE ->
             "Now on Day $cycleDay, estradiol is rising steeply as your body builds toward ovulation around Day $predictedOvulationDay. Skin hydration, physical stamina, and social ease tend to feel noticeably brighter."
-        SubPhaseId.OVULATORY_PEAK ->
-            "You're in your 3-day Ovulatory Window around Day $predictedOvulationDay. A sharp LH surge alongside peak estradiol and testosterone often brings outward energy, confidence, and fertile cervical fluid."
+        SubPhaseId.OVULATORY_PEAK -> when {
+            cycleDay < predictedOvulationDay ->
+                "On Day $cycleDay (just ahead of your estimated Day $predictedOvulationDay ovulation), estradiol peaks and triggers a sharp LH surge telling your ovary to prepare an egg. Social energy and clear, stretchy cervical fluid are often at their highest."
+            cycleDay > predictedOvulationDay ->
+                "On Day $cycleDay (right after your estimated Day $predictedOvulationDay ovulation), LH and estradiol begin stepping down while the follicle transforms to start producing progesterone. Energy stays warm today, gradually shifting from peak glow toward steadier focus."
+            else ->
+                "On Day $cycleDay, your estimated ovulation day, the LH surge typically culminates in releasing a mature egg alongside a brief testosterone bump. Confidence, outward warmth, or a quick one-sided pelvic twinge can show up right around now."
+        }
         SubPhaseId.LUTEAL_EARLY ->
             "Post-ovulation on Day $cycleDay, progesterone takes the lead—raising your basal body temperature and activating calming GABA pathways. Digestion slows slightly and resting metabolism climbs, so steady, satisfying meals feel extra grounding."
         SubPhaseId.LUTEAL_LATE_PMS ->
@@ -420,7 +434,8 @@ object PhysiologyKnowledgeBase {
         goal: CycleGoal,
         subPhaseId: SubPhaseId,
         cycleDay: Int,
-        onHormonalBirthControl: Boolean
+        onHormonalBirthControl: Boolean,
+        predictedOvulationDay: Int = 0
     ): String {
         if (onHormonalBirthControl) {
             return when (goal) {
@@ -436,45 +451,62 @@ object PhysiologyKnowledgeBase {
         }
 
         val phase = subPhaseId.parentPhase
+        val isPreOvulatoryDay = subPhaseId == SubPhaseId.OVULATORY_PEAK && cycleDay in 1 until predictedOvulationDay
+        val isPostOvulatoryDay = subPhaseId == SubPhaseId.OVULATORY_PEAK && predictedOvulationDay > 0 && cycleDay > predictedOvulationDay
+
         return when (goal) {
-            CycleGoal.UNDERSTANDING_BODY -> when (phase) {
-                PhaseId.MENSTRUAL -> "Whole-Body Cue: Estrogen and progesterone sit at baseline while your uterus sheds—rest supports healthy renewal."
-                PhaseId.FOLLICULAR -> "Whole-Body Cue: Climbing estradiol supports collagen, cervical gland prep, and brighter neural energy."
-                PhaseId.OVULATORY -> "Whole-Body Cue: The released egg survives about 12–24 hours — that short window is when fertilization can occur."
-                PhaseId.LUTEAL -> "Whole-Body Cue: Progesterone elevates body temperature (+0.4°C) and slows digestion before stepping down."
+            CycleGoal.UNDERSTANDING_BODY -> when {
+                phase == PhaseId.MENSTRUAL -> "Whole-Body Cue: Estrogen and progesterone sit at baseline while your uterus sheds—rest supports healthy renewal."
+                phase == PhaseId.FOLLICULAR -> "Whole-Body Cue: Climbing estradiol supports collagen, cervical gland prep, and brighter neural energy."
+                isPreOvulatoryDay -> "Whole-Body Cue: Ahead of egg release, rising LH triggers final maturation and fertile cervical fluid can keep sperm supported for several days."
+                isPostOvulatoryDay -> "Whole-Body Cue: Just after estimated ovulation, the empty follicle begins forming the corpus luteum, nudging progesterone and basal temperature upward."
+                phase == PhaseId.OVULATORY -> "Whole-Body Cue: Once released, an egg survives roughly 12–24 hours—making this estimated peak day the center of the fertile window."
+                else -> "Whole-Body Cue: Progesterone elevates body temperature (+0.4°C) and slows digestion before stepping down."
             }
-            CycleGoal.MOOD_AND_ENERGY -> when (subPhaseId) {
-                SubPhaseId.MENSTRUAL_EARLY, SubPhaseId.MENSTRUAL_LATE ->
+            CycleGoal.MOOD_AND_ENERGY -> when {
+                subPhaseId == SubPhaseId.MENSTRUAL_EARLY || subPhaseId == SubPhaseId.MENSTRUAL_LATE ->
                     "Mood & Energy Focus: Low baseline hormones invite an inward social battery; dopamine begins lifting late in your period."
-                SubPhaseId.FOLLICULAR_EARLY, SubPhaseId.FOLLICULAR_LATE ->
+                subPhaseId == SubPhaseId.FOLLICULAR_EARLY || subPhaseId == SubPhaseId.FOLLICULAR_LATE ->
                     "Mood & Energy Focus: Rising estradiol amplifies dopamine and serotonin receptors—ideal for deep focus and upbeat plans."
-                SubPhaseId.OVULATORY_PEAK ->
-                    "Mood & Energy Focus: Peak dopamine and oxytocin sensitivity bring natural confidence, verbal ease, and social warmth."
-                SubPhaseId.LUTEAL_EARLY ->
+                isPreOvulatoryDay ->
+                    "Mood & Energy Focus: Climbing estradiol fuels verbal ease and upbeat momentum—great for brainstorming or social plans."
+                isPostOvulatoryDay ->
+                    "Mood & Energy Focus: As peak estrogen begins easing, energy often turns from sparkling extroversion toward calmer focus."
+                subPhaseId == SubPhaseId.OVULATORY_PEAK ->
+                    "Mood & Energy Focus: Peak dopamine and oxytocin sensitivity bring natural confidence, openness, and social warmth."
+                subPhaseId == SubPhaseId.LUTEAL_EARLY ->
                     "Mood & Energy Focus: Rising progesterone boosts calming GABA pathways—lean into steady, unhurried routines."
-                SubPhaseId.LUTEAL_LATE_PMS ->
+                else ->
                     "Mood & Energy Focus: Rapid drops in GABA-supporting progesterone and serotonin—plus warmer sleep—can heighten sensitivity; protect bedtime."
             }
-            CycleGoal.CRAMPS_AND_PMS -> when (subPhaseId) {
-                SubPhaseId.MENSTRUAL_EARLY, SubPhaseId.MENSTRUAL_LATE ->
+            CycleGoal.CRAMPS_AND_PMS -> when {
+                subPhaseId == SubPhaseId.MENSTRUAL_EARLY || subPhaseId == SubPhaseId.MENSTRUAL_LATE ->
                     "Comfort & PMS Focus: Prostaglandins drive uterine cramps and faster bowels early on; apply heat and favor omega-3s + ginger."
-                SubPhaseId.FOLLICULAR_EARLY, SubPhaseId.FOLLICULAR_LATE ->
+                subPhaseId == SubPhaseId.FOLLICULAR_EARLY || subPhaseId == SubPhaseId.FOLLICULAR_LATE ->
                     "Comfort & PMS Focus: Prostaglandins and fluid retention have cleared—enjoy your lowest-inflammation window."
-                SubPhaseId.OVULATORY_PEAK ->
+                isPreOvulatoryDay ->
+                    "Comfort & PMS Focus: Mild lower-belly fullness can appear right before egg release as the maturing follicle reaches peak size."
+                isPostOvulatoryDay ->
+                    "Comfort & PMS Focus: Any mid-cycle twinge usually fades quickly today; stay hydrated as progesterone gently starts rising."
+                subPhaseId == SubPhaseId.OVULATORY_PEAK ->
                     "Comfort & PMS Focus: Watch for brief one-sided pelvic twinges (Mittelschmerz) as the mature follicle releases."
-                SubPhaseId.LUTEAL_EARLY ->
+                subPhaseId == SubPhaseId.LUTEAL_EARLY ->
                     "Comfort & PMS Focus: Progesterone slows gut motility—support digestion early with potassium, warm water, and gentle walks."
-                SubPhaseId.LUTEAL_LATE_PMS ->
+                else ->
                     "Comfort & PMS Focus: Peak PMS sensitivity window—pair magnesium (dark chocolate) and steady meals to soften bloating, tenderness, and mood dips."
             }
-            CycleGoal.FITNESS_AND_NUTRITION -> when (phase) {
-                PhaseId.MENSTRUAL ->
+            CycleGoal.FITNESS_AND_NUTRITION -> when {
+                phase == PhaseId.MENSTRUAL ->
                     "Fuel & Movement Focus: Replenish iron + vitamin C and keep movement restorative (walking, gentle stretching)."
-                PhaseId.FOLLICULAR ->
+                phase == PhaseId.FOLLICULAR ->
                     "Fuel & Movement Focus: High insulin sensitivity means your body uses complex carbs efficiently—great window for HIIT and progressive strength."
-                PhaseId.OVULATORY ->
+                isPreOvulatoryDay ->
+                    "Fuel & Movement Focus: Endurance and drive are climbing fast—pair vibrant produce with lean protein and prioritize hydration."
+                isPostOvulatoryDay ->
+                    "Fuel & Movement Focus: Strength is still solid, though your temperature is starting to edge up—add electrolytes and a full cool-down."
+                phase == PhaseId.OVULATORY ->
                     "Fuel & Movement Focus: Peak strength & PR energy! Warm up joints carefully because peak estrogen increases ligament laxity."
-                PhaseId.LUTEAL ->
+                else ->
                     "Fuel & Movement Focus: Resting metabolism burns ~200 extra kcal/day with lower insulin sensitivity—pair complex carbs with protein/fat and favor Pilates or moderate lifting."
             }
         }
@@ -497,7 +529,8 @@ object PhysiologyKnowledgeBase {
         subPhaseId: SubPhaseId,
         periodDuration: Int,
         cycleDay: Int,
-        onHormonalBirthControl: Boolean
+        onHormonalBirthControl: Boolean,
+        predictedOvulationDay: Int = 0
     ): String {
         if (onHormonalBirthControl) {
             return if (cycleDay <= periodDuration) {
@@ -515,8 +548,14 @@ object PhysiologyKnowledgeBase {
                 "A fresh wave of lightness is starting to settle in after your period. Today is a gentle, easy day to follow whatever sparks your curiosity."
             SubPhaseId.FOLLICULAR_LATE ->
                 "Your energy and focus are naturally lifting right now, making everything feel a bit brighter. Enjoy the extra pep, and remember there's still no rush."
-            SubPhaseId.OVULATORY_PEAK ->
-                "You're right in your brightest window of the month, when connection and confidence often come easiest. Soak up the warmth and do something that feels good to you."
+            SubPhaseId.OVULATORY_PEAK -> when {
+                cycleDay in 1 until predictedOvulationDay ->
+                    "Your energy is building toward its brightest point of the month right now. Follow the spark, stay hydrated, and enjoy feeling extra open today."
+                cycleDay > predictedOvulationDay && predictedOvulationDay > 0 ->
+                    "Your bright mid-cycle wave is gently settling into a calmer, steadier gear. Carry that warmth forward without feeling like you have to keep sprinting."
+                else ->
+                    "You're right in your brightest window of the month, when connection and confidence often come easiest. Soak up the warmth and do something that feels good to you."
+            }
             SubPhaseId.LUTEAL_EARLY ->
                 "Things are shifting into a calmer, steadier gear as your body focuses inward. Cozy meals and unhurried routines will feel especially grounding today."
             SubPhaseId.LUTEAL_LATE_PMS ->

@@ -237,7 +237,12 @@ object CycleEngine {
                 )
             }
         } else {
-            buildExpectedReactions(subPhaseId, phase.commonSymptoms.map { it.symptom })
+            buildExpectedReactions(
+                subPhaseId = subPhaseId,
+                defaultSymptoms = phase.commonSymptoms.map { it.symptom },
+                cycleDay = clampedDay,
+                predictedOvulationDay = boundaries.predictedOvulationDay
+            )
         }
 
         val daysUntilNextPeriod = (boundaries.cycleLength - clampedDay + 1).coerceAtLeast(1)
@@ -253,7 +258,11 @@ object CycleEngine {
         val (headline, warmSummary) = if (onHormonalBirthControl) {
             PhysiologyKnowledgeBase.hormonalBcSummary(clampedDay, boundaries.periodDuration)
         } else {
-            PhysiologyKnowledgeBase.headlineFor(subPhaseId) to
+            PhysiologyKnowledgeBase.headlineFor(
+                subPhaseId = subPhaseId,
+                cycleDay = clampedDay,
+                predictedOvulationDay = boundaries.predictedOvulationDay
+            ) to
                 PhysiologyKnowledgeBase.warmSummaryFor(
                     subPhaseId = subPhaseId,
                     cycleDay = clampedDay,
@@ -265,7 +274,8 @@ object CycleEngine {
             goal = primaryGoal,
             subPhaseId = subPhaseId,
             cycleDay = clampedDay,
-            onHormonalBirthControl = onHormonalBirthControl
+            onHormonalBirthControl = onHormonalBirthControl,
+            predictedOvulationDay = boundaries.predictedOvulationDay
         )
 
         val bbtConfirmed = !onHormonalBirthControl &&
@@ -413,7 +423,12 @@ object CycleEngine {
         return anchors.last().second
     }
 
-    private fun buildExpectedReactions(subPhaseId: SubPhaseId, defaultSymptoms: List<String>): List<String> {
+    private fun buildExpectedReactions(
+        subPhaseId: SubPhaseId,
+        defaultSymptoms: List<String>,
+        cycleDay: Int = 0,
+        predictedOvulationDay: Int = 0
+    ): List<String> {
         return when (subPhaseId) {
             SubPhaseId.MENSTRUAL_EARLY -> defaultSymptoms
             SubPhaseId.MENSTRUAL_LATE -> listOf(
@@ -427,7 +442,19 @@ object CycleEngine {
                 "Dry to light creamy cervical fluid"
             )
             SubPhaseId.FOLLICULAR_LATE -> defaultSymptoms
-            SubPhaseId.OVULATORY_PEAK -> defaultSymptoms
+            SubPhaseId.OVULATORY_PEAK -> when {
+                cycleDay in 1 until predictedOvulationDay -> listOf(
+                    "LH surging upward ahead of egg release",
+                    "Clear, slippery, stretchy cervical fluid peaking",
+                    "Bright outward energy, sociability & verbal ease"
+                )
+                cycleDay > predictedOvulationDay && predictedOvulationDay > 0 -> listOf(
+                    "Cervical fluid beginning to thicken after peak",
+                    "Basal body temperature starting its slight upward shift",
+                    "Energy settling from peak glow into steady focus"
+                )
+                else -> defaultSymptoms
+            }
             SubPhaseId.LUTEAL_EARLY -> listOf(
                 "Calmer, grounded mood from rising progesterone & GABA",
                 "Basal body temperature rising +0.4°C",

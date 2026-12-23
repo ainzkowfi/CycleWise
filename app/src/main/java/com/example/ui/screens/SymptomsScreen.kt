@@ -29,25 +29,31 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Fastfood
 import androidx.compose.material.icons.filled.Healing
 import androidx.compose.material.icons.filled.Opacity
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -61,14 +67,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.domain.model.SymptomCategory
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.knowledge.GlossaryTerm
@@ -78,6 +89,9 @@ import com.example.ui.components.CycleMotion
 import com.example.ui.components.GlossaryText
 import com.example.ui.components.pressScale
 import com.example.ui.components.staggeredEntrance
+import com.example.ui.theme.AmberDeep
+import com.example.ui.theme.AmberGold
+import com.example.ui.theme.AmberSoft
 import com.example.ui.theme.phaseColorsFor
 import com.example.ui.viewmodel.CycleUiState
 import kotlinx.coroutines.delay
@@ -86,15 +100,34 @@ import kotlinx.coroutines.delay
 @Composable
 fun SymptomsScreen(
     uiState: CycleUiState,
+    onQueryChange: (String) -> Unit = {},
+    onLogSymptom: (SymptomMatchResult) -> Unit = {},
+    onDeleteLog: (Long) -> Unit = {},
     onTermClick: (GlossaryTerm) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val insight = uiState.dailyInsight ?: return
     val phaseColors = phaseColorsFor(insight.phase.id)
     val hairline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val targetDateIso = insight.targetDate.toIsoString()
+    val loggedTodayByTitle = remember(uiState.symptomLogs, targetDateIso) {
+        uiState.symptomLogs
+            .filter { it.dateIso == targetDateIso }
+            .associateBy { it.matchedSymptomTitle }
+    }
 
-    val activeMatches = remember(uiState.symptomMatches) {
-        uiState.symptomMatches.filter { it.matchedInCurrentPhase }
+    val currentPhasePatterns = remember(uiState.personalSymptomPatterns, insight.phase.id) {
+        uiState.personalSymptomPatterns.forPhase(insight.phase.id)
+    }
+    val activeMatches = remember(uiState.symptomMatches, uiState.personalSymptomPatterns, uiState.symptomQuery, insight.phase.id) {
+        val list = uiState.symptomMatches.filter { it.matchedInCurrentPhase }
+        if (uiState.symptomQuery.isBlank()) {
+            list.sortedByDescending { uiState.personalSymptomPatterns.countFor(insight.phase.id, it.symptom.symptom) }
+        } else {
+            list
+        }
     }
     val otherMatches = remember(uiState.symptomMatches) {
         uiState.symptomMatches.filterNot { it.matchedInCurrentPhase }
@@ -132,12 +165,48 @@ fun SymptomsScreen(
                     .fillMaxWidth()
                     .widthIn(max = 640.dp)
                     .staggeredEntrance(0),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
                     text = "Symptom-to-Cause Guide",
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground
+                )
+                OutlinedTextField(
+                    value = uiState.symptomQuery,
+                    onValueChange = onQueryChange,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("symptom_search_input"),
+                    placeholder = { Text("Search cramps, vomiting, fatigue…") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = "Search symptoms"
+                        )
+                    },
+                    trailingIcon = {
+                        if (uiState.symptomQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = { onQueryChange("") },
+                                modifier = Modifier.testTag("symptom_search_clear_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "Clear search"
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(
+                        onSearch = {
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
+                        }
+                    )
                 )
             }
         }
@@ -154,8 +223,8 @@ fun SymptomsScreen(
                             .testTag("not_menstrual_symptom_card")
                         .staggeredEntrance(2),
                         shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.42f),
-                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f))
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                        border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.38f))
                     ) {
                         Column(
                             modifier = Modifier.padding(20.dp),
@@ -168,12 +237,12 @@ fun SymptomsScreen(
                                 Icon(
                                     imageVector = Icons.Outlined.Info,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error
+                                    tint = MaterialTheme.colorScheme.primary
                                 )
                                 Text(
                                     text = "Not part of menstruation",
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.error
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             }
 
@@ -209,27 +278,156 @@ fun SymptomsScreen(
                             .testTag("general_not_menstrual_notice")
                         .staggeredEntrance(2),
                         shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        border = BorderStroke(0.8.dp, hairline)
+                        color = AmberSoft.copy(alpha = 0.68f),
+                        border = BorderStroke(0.8.dp, AmberGold.copy(alpha = 0.32f))
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.Top,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Info,
+                            Image(
+                                painter = painterResource(id = R.drawable.art_empty_journal),
                                 contentDescription = null,
-                                modifier = Modifier
-                                    .padding(top = 2.dp)
-                                    .size(22.dp),
-                                tint = phaseColors.accent
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(64.dp)
                             )
                             Text(
                                 text = "Not everything you feel is caused by your cycle. If \"${uiState.symptomQuery.trim()}\" feels sudden, severe, or not part of menstruation as you know it, trust your body and check with a doctor.",
-                                style = MaterialTheme.typography.bodyLarge,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Clear hint when searched symptoms match CycleWise entries, but NOT for the user's current phase
+        if (uiState.symptomQuery.isNotBlank() && activeMatches.isEmpty() && otherMatches.isNotEmpty()) {
+            val typicalPhaseNames = otherMatches
+                .flatMap { it.symptom.primaryPhases }
+                .distinct()
+                .joinToString(", ") { it.shortLabel }
+            item {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 640.dp)
+                        .testTag("not_current_phase_hint_card")
+                        .staggeredEntrance(2),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.62f),
+                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.36f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Info,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .size(20.dp),
+                            tint = MaterialTheme.colorScheme.tertiary
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "Not typical in ${insight.phase.name}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                            Text(
+                                text = "\"${uiState.symptomQuery.trim()}\" isn't usually linked to your current ${insight.phase.name}. Below, it's typically associated with $typicalPhaseNames. If you're experiencing it right now, it may also come from something outside your cycle.",
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Personal symptom patterns learned from this user's own logs in the current phase
+        if (uiState.symptomQuery.isBlank() && currentPhasePatterns.isNotEmpty()) {
+            val hasRecurring = currentPhasePatterns.any { it.count >= 2 }
+            item {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 640.dp)
+                        .testTag("personal_patterns_card")
+                        .staggeredEntrance(2),
+                    shape = MaterialTheme.shapes.medium,
+                    color = phaseColors.container.copy(alpha = 0.52f),
+                    border = BorderStroke(0.8.dp, phaseColors.accent.copy(alpha = 0.28f))
+                ) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Image(
+                            painter = painterResource(id = R.drawable.art_motif_leaf_sprig),
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(phaseColors.accent),
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(78.dp)
+                                .alpha(0.22f)
+                        )
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = if (hasRecurring) {
+                                        "Your patterns in ${insight.phase.name}"
+                                    } else {
+                                        "Logged by you in ${insight.phase.name}"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = phaseColors.onContainer,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (hasRecurring) {
+                                        "Symptoms you've logged repeatedly during this phase."
+                                    } else {
+                                        "Keep logging across cycles — recurring entries will appear here as personal patterns."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                currentPhasePatterns.take(6).forEach { item ->
+                                    Surface(
+                                        shape = RoundedCornerShape(50.dp),
+                                        color = if (item.count >= 2) {
+                                            phaseColors.accent.copy(alpha = 0.14f)
+                                        } else {
+                                            MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
+                                        },
+                                        border = BorderStroke(
+                                            0.7.dp,
+                                            phaseColors.accent.copy(alpha = if (item.count >= 2) 0.4f else 0.2f)
+                                        )
+                                    ) {
+                                        Text(
+                                            text = "${item.symptomTitle} · ${item.count}×",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (item.count >= 2) phaseColors.onContainer else MaterialTheme.colorScheme.onSurface,
+                                            fontWeight = if (item.count >= 2) FontWeight.Bold else FontWeight.Medium,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -257,10 +455,25 @@ fun SymptomsScreen(
                         if (index > 0) {
                             HorizontalDivider(thickness = 0.7.dp, color = hairline)
                         }
+                        val existingLog = loggedTodayByTitle[match.symptom.symptom]
+                        val userPhaseCount = uiState.personalSymptomPatterns.countFor(
+                            insight.phase.id,
+                            match.symptom.symptom
+                        )
                         SymptomMatchCard(
                             match = match,
                             hairline = hairline,
                             onTermClick = onTermClick,
+                            loggedToday = existingLog != null,
+                            userCountInCurrentPhase = userPhaseCount,
+                            isTodaySelected = !uiState.isInspectingCustomDay,
+                            onToggleLog = {
+                                if (existingLog != null) {
+                                    onDeleteLog(existingLog.id)
+                                } else {
+                                    onLogSymptom(match)
+                                }
+                            },
                             nested = true,
                             expanded = expandedSymptomId == match.symptom.id,
                             onToggle = {
@@ -279,7 +492,11 @@ fun SymptomsScreen(
             item {
                 SymptomAccordion(
                     title = "Other Cycle Phases",
-                    subtitle = "Cross-phase symptom guides",
+                    subtitle = if (uiState.symptomQuery.isNotBlank()) {
+                        "Not typical in ${insight.phase.name} · Linked to other phases"
+                    } else {
+                        "Cross-phase symptom guides"
+                    },
                     count = otherMatches.size,
                     expanded = otherExpanded,
                     accentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -295,10 +512,25 @@ fun SymptomsScreen(
                         if (index > 0) {
                             HorizontalDivider(thickness = 0.7.dp, color = hairline)
                         }
+                        val existingLog = loggedTodayByTitle[match.symptom.symptom]
+                        val userPhaseCount = uiState.personalSymptomPatterns.countFor(
+                            insight.phase.id,
+                            match.symptom.symptom
+                        )
                         SymptomMatchCard(
                             match = match,
                             hairline = hairline,
                             onTermClick = onTermClick,
+                            loggedToday = existingLog != null,
+                            userCountInCurrentPhase = userPhaseCount,
+                            isTodaySelected = !uiState.isInspectingCustomDay,
+                            onToggleLog = {
+                                if (existingLog != null) {
+                                    onDeleteLog(existingLog.id)
+                                } else {
+                                    onLogSymptom(match)
+                                }
+                            },
                             nested = true,
                             expanded = expandedSymptomId == match.symptom.id,
                             onToggle = {
@@ -312,7 +544,7 @@ fun SymptomsScreen(
             }
         }
 
-        item { Spacer(modifier = Modifier.height(10.dp)) }
+        item { Spacer(modifier = Modifier.height(10.dp + com.example.ui.LocalFloatingBottomBarPadding.current)) }
     }
 }
 
@@ -411,6 +643,10 @@ private fun SymptomMatchCard(
     match: SymptomMatchResult,
     hairline: Color,
     onTermClick: (GlossaryTerm) -> Unit,
+    loggedToday: Boolean = false,
+    userCountInCurrentPhase: Int = 0,
+    isTodaySelected: Boolean = true,
+    onToggleLog: () -> Unit = {},
     nested: Boolean = false,
     expanded: Boolean = false,
     onToggle: () -> Unit = {},
@@ -457,14 +693,17 @@ private fun SymptomMatchCard(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    val typicalPhasesText = remember(match.symptom.primaryPhases) {
+                        match.symptom.primaryPhases.joinToString(" & ") { it.shortLabel }
+                    }
                     Text(
                         text = if (match.matchedInCurrentPhase) {
                             "Active in ${match.currentPhaseName}"
                         } else {
-                            "Cross-Phase Context"
+                            "Not typical in ${match.currentPhaseName} · Usually $typicalPhasesText"
                         },
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (match.matchedInCurrentPhase) phaseColors.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (match.matchedInCurrentPhase) phaseColors.accent else MaterialTheme.colorScheme.tertiary,
                         fontWeight = FontWeight.Bold
                     )
 
@@ -479,6 +718,43 @@ private fun SymptomMatchCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (userCountInCurrentPhase >= 1) {
+                        Text(
+                            text = if (userCountInCurrentPhase >= 2) {
+                                "Your pattern · logged ${userCountInCurrentPhase}× in this phase"
+                            } else {
+                                "Logged by you 1× in this phase"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = phaseColors.accent,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                if (loggedToday) {
+                    Surface(
+                        shape = RoundedCornerShape(50.dp),
+                        color = phaseColors.container
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = "Logged",
+                                tint = phaseColors.accent,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = "Logged",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = phaseColors.onContainer
+                            )
+                        }
+                    }
                 }
 
                 Icon(
@@ -538,6 +814,38 @@ private fun SymptomMatchCard(
                     onTermClick = onTermClick,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            OutlinedButton(
+                onClick = onToggleLog,
+                shape = RoundedCornerShape(50.dp),
+                colors = if (loggedToday) {
+                    ButtonDefaults.outlinedButtonColors(
+                        containerColor = phaseColors.container.copy(alpha = 0.65f),
+                        contentColor = phaseColors.onContainer
+                    )
+                } else {
+                    ButtonDefaults.outlinedButtonColors()
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp, bottom = 6.dp)
+                    .testTag("log_symptom_${match.symptom.id}")
+            ) {
+                Icon(
+                    imageVector = if (loggedToday) Icons.Filled.Check else Icons.Filled.AddCircleOutline,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = when {
+                        loggedToday && isTodaySelected -> "Logged for Today · Tap to undo"
+                        loggedToday -> "Logged · Tap to undo"
+                        isTodaySelected -> "Log for Today"
+                        else -> "Log for This Day"
+                    }
                 )
             }
                 }

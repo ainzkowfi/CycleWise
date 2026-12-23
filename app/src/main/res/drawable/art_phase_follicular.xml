@@ -1,0 +1,120 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="200dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+
+    <!-- Fresh morning glow circle -->
+    <path
+        android:fillColor="#9AC2A6"
+        android:fillAlpha="0.32"
+        android:pathData="M100,26C140.9,26 174,59.1 174,100C174,140.9 140.9,174 100,174C59.1,174 26,140.9 26,100C26,59.1 59.1,26 100,26Z" />
+
+    <!-- Rising morning sun behind leaves -->
+    <path
+        android:fillColor="#FAEDD7"
+        android:pathData="M100,44C121,44 138,61 138,82C138,103 121,120 100,120C79,120 62,103 62,82C62,61 79,44 100,44Z" />
+    <path
+        android:fillColor="#EBB86B"
+        android:fillAlpha="0.38"
+        android:pathData="M100,54C115.5,54 128,66.5 128,82C128,97.5 115.5,110 100,110C84.5,110 72,97.5 72,82C72,66.5 84.5,54 100,54Z" />
+
+    <!-- Grounded terracotta ceramic planter hill -->
+    <path
+        android:fillColor="#E7DDD1"
+        android:fillAlpha="0.72"
+        android:pathData="M30,144C58,128 84,132 106,126C134,119 156,128 172,142C162,166 134,178 100,178C66,178 40,164 30,144Z" />
+
+    <!-- Center rising sage stem -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#1F3B28"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:pathData="M100,152C100,122 98,94 102,52" />
+
+    <!-- Secondary arching stem (left) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#4E6E58"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M99,142C80,124 64,104 54,78" />
+
+    <!-- Secondary arching stem (right) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#4E6E58"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M101,138C122,120 138,100 148,74" />
+
+    <!-- Large left botanical leaf -->
+    <path
+        android:fillColor="#4E6E58"
+        android:pathData="M98,122C68,120 44,98 44,68C74,68 96,90 98,122Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#E4EFE7"
+        android:strokeWidth="1.6"
+        android:strokeAlpha="0.8"
+        android:strokeLineCap="round"
+        android:pathData="M94,118C76,102 64,88 50,74" />
+
+    <!-- Large right botanical leaf -->
+    <path
+        android:fillColor="#9AC2A6"
+        android:pathData="M102,118C132,116 154,94 156,64C126,64 104,86 102,118Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#1F3B28"
+        android:strokeWidth="1.5"
+        android:strokeAlpha="0.45"
+        android:strokeLineCap="round"
+        android:pathData="M106,114C124,98 136,84 150,70" />
+
+    <!-- Lower delicate sage leaf (left) -->
+    <path
+        android:fillColor="#9AC2A6"
+        android:fillAlpha="0.85"
+        android:pathData="M98,144C76,146 58,136 52,120C74,116 92,126 98,144Z" />
+
+    <!-- Lower delicate moss leaf (right) -->
+    <path
+        android:fillColor="#4E6E58"
+        android:fillAlpha="0.88"
+        android:pathData="M102,140C124,142 142,132 148,116C126,112 108,122 102,140Z" />
+
+    <!-- Top unfurling sprout bud -->
+    <path
+        android:fillColor="#4E6E58"
+        android:pathData="M102,52C94,40 94,28 102,22C110,28 110,40 102,52Z" />
+    <path
+        android:fillColor="#E4EFE7"
+        android:fillAlpha="0.82"
+        android:pathData="M102,48C98,40 98,32 102,28C106,32 106,40 102,48Z" />
+
+    <!-- Small terracotta botanical buds / berries for warmth -->
+    <path
+        android:fillColor="#B85348"
+        android:fillAlpha="0.8"
+        android:pathData="M64,56C67.3,56 70,58.7 70,62C70,65.3 67.3,68 64,68C60.7,68 58,65.3 58,62C58,58.7 60.7,56 64,56Z" />
+    <path
+        android:fillColor="#C8842E"
+        android:fillAlpha="0.85"
+        android:pathData="M138,48C140.8,48 143,50.2 143,53C143,55.8 140.8,58 138,58C135.2,58 133,55.8 133,53C133,50.2 135.2,48 138,48Z" />
+    <path
+        android:fillColor="#FFFDF9"
+        android:fillAlpha="0.9"
+        android:pathData="M78,44C80.2,44 82,45.8 82,48C82,50.2 80.2,52 78,52C75.8,52 74,50.2 74,48C74,45.8 75.8,44 78,44Z" />
+
+    <!-- Foreground terracotta curved bowl/pot lip -->
+    <path
+        android:fillColor="#B85348"
+        android:fillAlpha="0.72"
+        android:pathData="M76,148L124,148C121,164 112,172 100,172C88,172 79,164 76,148Z" />
+    <path
+        android:fillColor="#FFFDF9"
+        android:fillAlpha="0.35"
+        android:pathData="M82,152L90,152C90,160 92,165 95,168C86,166 83,160 82,152Z" />
+</vector>

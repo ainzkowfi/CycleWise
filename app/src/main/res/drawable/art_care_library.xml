@@ -1,0 +1,52 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+
+    <!-- Soft plum-lavender backdrop circle for Health Library & Wiki -->
+    <path
+        android:fillColor="#F1E8F3"
+        android:pathData="M48,10C69,10 86,27 86,48C86,69 69,86 48,86C27,86 10,69 10,48C10,27 27,10 48,10Z" />
+
+    <!-- Delicate pressed leaf sprig rising from the book -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#4E6E58"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M48,48C48,36 47,26 50,18" />
+    <path
+        android:fillColor="#4E6E58"
+        android:fillAlpha="0.88"
+        android:pathData="M48,38C38,36 34,26 38,20C46,24 48,30 48,38Z" />
+    <path
+        android:fillColor="#9AC2A6"
+        android:pathData="M49,34C59,32 63,22 59,16C51,20 49,26 49,34Z" />
+
+    <!-- Open editorial book cover -->
+    <path
+        android:fillColor="#7A5980"
+        android:pathData="M16,46C28,42 40,44 48,50C56,44 68,42 80,46L80,72C68,68 56,70 48,76C40,70 28,68 16,72Z" />
+
+    <!-- Left and right cream pages -->
+    <path
+        android:fillColor="#FFFDF9"
+        android:pathData="M20,42C31,38 41,40 48,46L48,71C41,65 31,63 20,67Z" />
+    <path
+        android:fillColor="#F3ECE3"
+        android:pathData="M76,42C65,38 55,40 48,46L48,71C55,65 65,63 76,67Z" />
+
+    <!-- Subtle editorial text rules on pages -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#C9A9CF"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:pathData="M26,48L41,49 M26,54L41,55 M26,60L37,60 M55,49L70,48 M55,55L70,54 M59,60L70,60" />
+
+    <!-- Warm amber bookmark ribbon -->
+    <path
+        android:fillColor="#C8842E"
+        android:pathData="M46,48L50,48L50,79L48,76L46,79Z" />
+</vector>
