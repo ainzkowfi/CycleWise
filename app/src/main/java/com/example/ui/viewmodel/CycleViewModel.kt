@@ -164,7 +164,19 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
     ) { config, logs, signals, interaction, meta ->
         val (showSettings, updateState, reminder, showCharts) = meta
         val today = SimpleDate.today()
-        val todayInsight = repository.calculateInsightForDate(config, today, signals)
+        val marginDays = config.predictionMarginDays.coerceAtLeast(2)
+        val daysLateNow =
+            (config.lastPeriodStartDate.daysUntil(today) - config.averageCycleLength - marginDays)
+                .coerceAtLeast(0)
+        val wrappedInsight = repository.calculateInsightForDate(config, today, signals)
+        // While a period is overdue, keep the current cycle's late-luteal state.
+        // Wrapping into a phantom new cycle would present "Day 9 · Follicular"
+        // (or even ovulation) as if a period had happened.
+        val todayInsight = if (daysLateNow > 0) {
+            repository.calculateInsightForCycleDay(config, config.averageCycleLength, signals)
+        } else {
+            wrappedInsight
+        }
         val activeDay = (interaction.dayOverride ?: todayInsight.cycleDay)
             .coerceIn(1, config.averageCycleLength)
         val activeInsight = if (activeDay == todayInsight.cycleDay && interaction.dayOverride == null) {
@@ -203,10 +215,7 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
             showCharts = showCharts,
             // Only call it late once the period is past the expected window,
             // which is wider when the user's cycles vary.
-            daysLate = (
-                config.lastPeriodStartDate.daysUntil(today) - config.averageCycleLength -
-                    config.predictionMarginDays.coerceAtLeast(2)
-                ).coerceAtLeast(0),
+            daysLate = daysLateNow,
             showWelcomeAwareness = config.needsWelcomeAwareness
         )
     }.stateIn(
