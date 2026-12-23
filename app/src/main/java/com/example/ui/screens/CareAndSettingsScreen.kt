@@ -886,8 +886,11 @@ fun CycleSettingsBottomSheet(
     appVersionName: String,
     updateState: UpdateState,
     dailyReminderEnabled: Boolean,
+    reminderHour: Int = 9,
+    reminderMinute: Int = 0,
     showCharts: Boolean,
     onToggleDailyReminder: (Boolean) -> Unit,
+    onSetReminderTime: (Int, Int) -> Unit = { _, _ -> },
     onToggleShowCharts: (Boolean) -> Unit,
     onUpdateUserName: (String) -> Unit,
     onSave: (
@@ -910,6 +913,7 @@ fun CycleSettingsBottomSheet(
     var lutealLength by remember(currentConfig) { mutableIntStateOf(currentConfig.averageLutealLength) }
     var primaryGoal by remember(currentConfig) { mutableStateOf(currentConfig.primaryGoal) }
     var showNameDialog by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
     var nameDraft by remember { mutableStateOf("") }
 
     val previewBoundaries = CycleEngine.computeBoundaries(cycleLength, lutealLength, periodDuration)
@@ -1071,6 +1075,19 @@ fun CycleSettingsBottomSheet(
                     valueRange = CycleEngine.MIN_CYCLE_LENGTH.toFloat()..CycleEngine.MAX_CYCLE_LENGTH.toFloat(),
                     modifier = Modifier.testTag("cycle_length_slider")
                 )
+                currentConfig.learnedCycleLength?.let { learned ->
+                    val variability = currentConfig.cycleLengthVariability
+                    val cycleCount = currentConfig.recentCycleLengths.size.coerceAtMost(6)
+                    Text(
+                        text = buildString {
+                            append("Learned from your last $cycleCount cycle${if (cycleCount == 1) "" else "s"}: ~$learned days")
+                            if (variability != null) append(" (±$variability)")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.testTag("learned_cycle_length_caption")
+                    )
+                }
             }
 
             Column {
@@ -1174,7 +1191,7 @@ fun CycleSettingsBottomSheet(
                         style = MaterialTheme.typography.titleSmall
                     )
                     Text(
-                        text = "A gentle note with your phase, how you may feel and a reminder that it's normal.",
+                        text = "A curious little nudge each day - just enough to make you wonder what's inside.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1184,6 +1201,29 @@ fun CycleSettingsBottomSheet(
                     onCheckedChange = requestReminderToggle,
                     modifier = Modifier.testTag("settings_daily_reminder_switch")
                 )
+            }
+
+            if (dailyReminderEnabled) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { showTimePicker = true }
+                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Remind me at",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        text = formatReminderTime(reminderHour, reminderMinute),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("settings_reminder_time_value")
+                    )
+                }
             }
 
             Row(
@@ -1294,6 +1334,46 @@ fun CycleSettingsBottomSheet(
             }
         )
     }
+
+    if (showTimePicker) {
+        val timeState = androidx.compose.material3.rememberTimePickerState(
+            initialHour = reminderHour,
+            initialMinute = reminderMinute,
+            is24Hour = false
+        )
+        AlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            title = { Text("Reminder time") },
+            text = {
+                androidx.compose.material3.TimePicker(state = timeState)
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onSetReminderTime(timeState.hour, timeState.minute)
+                        showTimePicker = false
+                    }
+                ) {
+                    Text("Set")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimePicker = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+}
+
+/** 14:05 -> "2:05 PM" */
+private fun formatReminderTime(hour: Int, minute: Int): String {
+    val suffix = if (hour < 12) "AM" else "PM"
+    val displayHour = when (val h = hour % 12) {
+        0 -> 12
+        else -> h
+    }
+    return "$displayHour:${minute.toString().padStart(2, '0')} $suffix"
 }
 
 @Composable

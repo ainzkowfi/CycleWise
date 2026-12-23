@@ -508,6 +508,7 @@ fun TodayScreen(
                 isInspectingCustomDay = uiState.isInspectingCustomDay,
                 onSelectDay = onSelectDay,
                 onResetToToday = onResetToToday,
+                pastPeriodStarts = uiState.configuration.pastPeriodStarts,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 640.dp)

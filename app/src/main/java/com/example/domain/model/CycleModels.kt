@@ -327,8 +327,20 @@ data class CycleConfiguration(
      * that completed the pre-guided setup have 0, so they can be offered the
      * new welcome flow once instead of silently skipping it forever.
      */
-    val welcomeSetupSeenVersion: Int = 0
+    val welcomeSetupSeenVersion: Int = 0,
+    /** Past logged period starts (newest first), used for the calendar and learning. */
+    val pastPeriodStarts: List<SimpleDate> = emptyList(),
+    /** Observed cycle lengths from logged starts, newest first. */
+    val recentCycleLengths: List<Int> = emptyList()
 ) {
+    /** Average of recent observed cycles, or null before the app has learned any. */
+    val learnedCycleLength: Int?
+        get() = com.example.domain.engine.CycleLearning.average(recentCycleLengths)
+
+    /** Spread in days between recent cycles (e.g. 3 for a ±3-day range), or null. */
+    val cycleLengthVariability: Int?
+        get() = com.example.domain.engine.CycleLearning.variability(recentCycleLengths)
+
     /**
      * True when this install completed setup before ever seeing the guided
      * Welcome Setup (e.g. users from the first version): show the one-time

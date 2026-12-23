@@ -14,10 +14,40 @@ import com.example.MainActivity
 import com.example.R
 import com.example.domain.model.DailyInsight
 
+/**
+ * Daily check-in notification. Deliberately curious and personal: it never
+ * names symptoms, phases or hormone details, so opening the app is the
+ * discovery. Copy rotates with the cycle day so it isn't the same every day.
+ */
 object DailyReminderNotifier {
     const val CHANNEL_ID = "daily_cycle_reminder"
     const val EXTRA_DESTINATION = "destination"
     private const val NOTIFICATION_ID = 7301
+
+    private val TEASER_BODIES = listOf(
+        "Today's page is ready. Open and see what it says about you.",
+        "A small discovery is waiting for you inside.",
+        "Your day has a little story today. Curious?",
+        "One tap and you'll know something new about your day.",
+        "Something gentle is waiting for you in the app.",
+        "Today's note might surprise you. Take a look?",
+        "There's a fresh note with your name on it.",
+        "Open CycleWise to read today's page."
+    )
+
+    private fun teaserTitle(userName: String, cycleDay: Int): String {
+        val name = userName.trim()
+        if (name.isBlank()) return "A little note for today"
+        val titles = listOf(
+            "Hi $name",
+            "$name, a small thing for today",
+            "For you, $name",
+            "$name, curious?",
+            "A quiet nudge, $name",
+            "Something for your day, $name"
+        )
+        return titles[cycleDay.mod(titles.size)]
+    }
 
     fun show(context: Context, insight: DailyInsight, userName: String = "") {
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -37,39 +67,13 @@ object DailyReminderNotifier {
                     "Daily check-in",
                     NotificationManager.IMPORTANCE_DEFAULT
                 ).apply {
-                    description = "A gentle daily note about your cycle phase"
+                    description = "A curious daily nudge to open CycleWise"
                 }
             )
         }
 
-        val phaseName = insight.phase.name
-        val commonFeelings = insight.phase.commonSymptoms.take(3).map { it.symptom }
-        val feelingLine = if (commonFeelings.isNotEmpty()) {
-            "How are you feeling? Maybe ${commonFeelings.joinToString(", ")}? These are common this phase."
-        } else {
-            "How are you feeling right now?"
-        }
-
-        val title = if (userName.isNotBlank()) {
-            val greeting = when (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) {
-                in 5..11 -> "Good morning"
-                in 12..16 -> "Good afternoon"
-                in 17..20 -> "Good evening"
-                else -> "Hello"
-            }
-            "$greeting, ${userName.trim()}"
-        } else {
-            "Day ${insight.cycleDay} · $phaseName"
-        }
-        val shortText = "${insight.daysUntilNextPeriod} days until your next period. $feelingLine Tap to log it."
-        val longText = buildString {
-            append("You're in your ${phaseName.lowercase()}, day ${insight.cycleDay} of ${insight.cycleLength}.")
-            append("\n\n")
-            append(feelingLine)
-            append(" Tap to log what you notice in seconds.")
-            append("\n\n")
-            append("Whatever it is, it's likely just your hormones doing their normal wave. It's going to be okay. Your body knows what it's doing.")
-        }
+        val title = teaserTitle(userName, insight.cycleDay)
+        val body = TEASER_BODIES[insight.cycleDay.mod(TEASER_BODIES.size)]
 
         val openPendingIntent = PendingIntent.getActivity(
             context,
@@ -79,25 +83,15 @@ object DailyReminderNotifier {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val logSymptomsPendingIntent = PendingIntent.getActivity(
-            context,
-            11,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra(EXTRA_DESTINATION, "SYMPTOMS")
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(title)
-            .setContentText(shortText)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(longText))
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setContentIntent(openPendingIntent)
             .setAutoCancel(true)
-            .addAction(0, "Log symptoms", logSymptomsPendingIntent)
             .build()
 
         manager.notify(NOTIFICATION_ID, notification)

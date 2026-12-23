@@ -272,6 +272,17 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setDailyReminderTime(hour: Int, minute: Int) {
+        val appContext = getApplication<Application>()
+        val reminder = uiState.value.dailyReminder
+        viewModelScope.launch {
+            repository.setDailyReminder(reminder.enabled, hour, minute)
+            if (reminder.enabled) {
+                DailyReminderScheduler.schedule(appContext, hour, minute)
+            }
+        }
+    }
+
     fun setShowChartsEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repository.setShowCharts(enabled)

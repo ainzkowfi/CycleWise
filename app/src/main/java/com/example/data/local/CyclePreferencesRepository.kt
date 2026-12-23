@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.domain.engine.CycleEngine
+import com.example.domain.engine.CycleLearning
 import com.example.domain.model.CycleConfiguration
 import com.example.domain.model.CycleGoal
 import com.example.domain.model.SimpleDate
@@ -39,6 +40,7 @@ class CyclePreferencesRepository(private val context: Context) {
         val SHOW_CHARTS = booleanPreferencesKey("show_charts")
         val USER_NAME = stringPreferencesKey("user_name")
         val WELCOME_SETUP_SEEN_VERSION = intPreferencesKey("welcome_setup_seen_version")
+        val PERIOD_START_HISTORY = stringPreferencesKey("period_start_history_iso")
     }
 
     private val defaultLastPeriodStart: SimpleDate
@@ -60,6 +62,14 @@ class CyclePreferencesRepository(private val context: Context) {
         val completedOnboarding = prefs[Keys.HAS_COMPLETED_ONBOARDING] ?: false
         val userName = prefs[Keys.USER_NAME] ?: ""
         val welcomeSetupSeenVersion = prefs[Keys.WELCOME_SETUP_SEEN_VERSION] ?: 0
+        val historyIso = prefs[Keys.PERIOD_START_HISTORY]
+            ?.split(',')
+            ?.filter { it.isNotBlank() }
+            ?: emptyList()
+        val intervals = CycleLearning.intervals(
+            anchorIso = savedDate.toIsoString(),
+            historyNewestFirst = historyIso
+        )
 
         CycleConfiguration(
             lastPeriodStartDate = savedDate,
@@ -70,7 +80,9 @@ class CyclePreferencesRepository(private val context: Context) {
             onHormonalBirthControl = hormonalBc,
             userName = userName,
             hasCompletedOnboarding = completedOnboarding,
-            welcomeSetupSeenVersion = welcomeSetupSeenVersion
+            welcomeSetupSeenVersion = welcomeSetupSeenVersion,
+            pastPeriodStarts = historyIso.mapNotNull(SimpleDate::parseIso),
+            recentCycleLengths = intervals
         )
     }
 
@@ -84,8 +96,30 @@ class CyclePreferencesRepository(private val context: Context) {
         markOnboardingComplete: Boolean = true
     ) {
         context.cycleDataStore.edit { prefs ->
-            prefs[Keys.LAST_PERIOD_START_ISO] = lastPeriodStartDate.toIsoString()
-            prefs[Keys.AVERAGE_CYCLE_LENGTH] = averageCycleLength.coerceIn(
+            // Learn from the real rhythm: when the start date actually moves,
+            // the previous start joins the history and the average cycle
+            // length follows the observed intervals. A save that keeps the
+            // date (slider edits) still respects the manual value.
+            val previousStartIso = prefs[Keys.LAST_PERIOD_START_ISO]
+            val newStartIso = lastPeriodStartDate.toIsoString()
+            var learnedCycleLength: Int? = null
+            // Only a forward move is a new cycle. Moving backward is a
+            // correction, so the later (mistaken) date must not enter history.
+            if (previousStartIso != null && previousStartIso < newStartIso) {
+                val history = CycleLearning.withNewStart(
+                    historyNewestFirst = prefs[Keys.PERIOD_START_HISTORY]
+                        ?.split(',')
+                        ?.filter { it.isNotBlank() }
+                        ?: emptyList(),
+                    previousStartIso = previousStartIso
+                )
+                prefs[Keys.PERIOD_START_HISTORY] = history.joinToString(",")
+                learnedCycleLength = CycleLearning.average(
+                    CycleLearning.intervals(anchorIso = newStartIso, historyNewestFirst = history)
+                )
+            }
+            prefs[Keys.LAST_PERIOD_START_ISO] = newStartIso
+            prefs[Keys.AVERAGE_CYCLE_LENGTH] = (learnedCycleLength ?: averageCycleLength).coerceIn(
                 CycleEngine.MIN_CYCLE_LENGTH,
                 CycleEngine.MAX_CYCLE_LENGTH
             )

@@ -25,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,11 +55,21 @@ fun PhaseCalendarCard(
     onSelectDay: (Int) -> Unit,
     onResetToToday: () -> Unit,
     modifier: Modifier = Modifier,
-    today: SimpleDate = SimpleDate.today()
+    today: SimpleDate = SimpleDate.today(),
+    pastPeriodStarts: List<SimpleDate> = emptyList()
 ) {
-    // Saved as year*100+month because SimpleDate isn't Bundle-storable.
+    // Saved month key because SimpleDate isn't Bundle-storable.
     var displayMonthKey by rememberSaveable { mutableIntStateOf(today.year * 100 + today.month) }
     val displayMonth = SimpleDate(displayMonthKey / 100, displayMonthKey % 100, 1)
+
+    // Days whose bleeding was actually observed: every logged start plus the
+    // typical period duration, only up to today. Everything else is predicted.
+    val confirmedPeriodDates = remember(lastPeriodStartDate, pastPeriodStarts, boundaries.periodDuration, today) {
+        (listOf(lastPeriodStartDate) + pastPeriodStarts)
+            .flatMap { start -> (0 until boundaries.periodDuration).map { start.plusDays(it) } }
+            .filter { it <= today }
+            .toSet()
+    }
 
     Surface(
         modifier = modifier.testTag("phase_calendar"),
@@ -144,29 +155,19 @@ fun PhaseCalendarCard(
                         ) {
                             if (day in 1..daysInMonth) {
                                 val date = SimpleDate(displayMonth.year, displayMonth.month, day)
+                                val cycleDay = CycleEngine.calculateCycleDay(
+                                    lastPeriodStartDate = lastPeriodStartDate,
+                                    averageCycleLength = boundaries.cycleLength,
+                                    targetDate = date
+                                )
                                 CalendarDayCircle(
                                     date = date,
-                                    cycleDay = CycleEngine.calculateCycleDay(
-                                        lastPeriodStartDate = lastPeriodStartDate,
-                                        averageCycleLength = boundaries.cycleLength,
-                                        targetDate = date
-                                    ),
+                                    cycleDay = cycleDay,
                                     boundaries = boundaries,
                                     isToday = date == today,
-                                    isSelected = CycleEngine.calculateCycleDay(
-                                        lastPeriodStartDate = lastPeriodStartDate,
-                                        averageCycleLength = boundaries.cycleLength,
-                                        targetDate = date
-                                    ) == selectedCycleDay,
-                                    onClick = {
-                                        onSelectDay(
-                                            CycleEngine.calculateCycleDay(
-                                                lastPeriodStartDate = lastPeriodStartDate,
-                                                averageCycleLength = boundaries.cycleLength,
-                                                targetDate = date
-                                            )
-                                        )
-                                    }
+                                    isSelected = cycleDay == selectedCycleDay,
+                                    isConfirmedPeriodDay = date in confirmedPeriodDates,
+                                    onClick = { onSelectDay(cycleDay) }
                                 )
                             }
                         }
@@ -211,6 +212,7 @@ private fun CalendarDayCircle(
     boundaries: CycleEngine.CyclePhaseBoundaries,
     isToday: Boolean,
     isSelected: Boolean,
+    isConfirmedPeriodDay: Boolean,
     onClick: () -> Unit
 ) {
     val phaseId = when (cycleDay) {
@@ -221,8 +223,19 @@ private fun CalendarDayCircle(
     }
     val colors = phaseColorsFor(phaseId)
     val isEventDay = phaseId == PhaseId.MENSTRUAL || phaseId == PhaseId.OVULATORY
-    val fill: Color = if (isEventDay) colors.accent else colors.container
-    val textColor: Color = if (isEventDay) Color.White else colors.onContainer
+    // Period days that really happened are solid; predicted period days are
+    // an outline, so a prediction never looks like an observation.
+    val isPredictedPeriod = phaseId == PhaseId.MENSTRUAL && !isConfirmedPeriodDay
+    val fill: Color = when {
+        isPredictedPeriod -> colors.container.copy(alpha = 0.5f)
+        isEventDay -> colors.accent
+        else -> colors.container
+    }
+    val textColor: Color = when {
+        isPredictedPeriod -> colors.accent
+        isEventDay -> Color.White
+        else -> colors.onContainer
+    }
 
     Box(
         modifier = Modifier
@@ -242,6 +255,13 @@ private fun CalendarDayCircle(
                 .size(32.dp)
                 .clip(CircleShape)
                 .background(fill)
+                .then(
+                    if (isPredictedPeriod) {
+                        Modifier.border(1.dp, colors.accent.copy(alpha = 0.7f), CircleShape)
+                    } else {
+                        Modifier
+                    }
+                )
                 .clickable(onClick = onClick)
                 .testTag("calendar_day_${date.toIsoString()}"),
             contentAlignment = Alignment.Center
