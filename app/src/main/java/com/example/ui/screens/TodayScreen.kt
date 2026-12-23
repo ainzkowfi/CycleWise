@@ -124,7 +124,6 @@ fun TodayScreen(
     onDismissWelcomeAwareness: () -> Unit = {},
     onPeriodStartedToday: () -> Unit = {},
     onPeriodEndedToday: () -> Unit = {},
-    onSelectDay: (Int) -> Unit = {},
     onResetToToday: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -630,7 +629,6 @@ fun TodayScreen(
                 boundaries = boundaries,
                 selectedCycleDay = insight.cycleDay,
                 isInspectingCustomDay = uiState.isInspectingCustomDay,
-                onSelectDay = onSelectDay,
                 onResetToToday = onResetToToday,
                 pastPeriodStarts = uiState.configuration.pastPeriodStarts,
                 modifier = Modifier

@@ -320,7 +320,6 @@ fun CycleWiseApp(
                                         )
                                     }
                                 },
-                                onSelectDay = viewModel::selectCycleDay,
                                 onResetToToday = viewModel::resetToToday
                             )
 

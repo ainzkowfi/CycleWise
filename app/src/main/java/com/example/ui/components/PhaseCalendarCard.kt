@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -25,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -32,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -43,8 +47,8 @@ import com.example.ui.theme.phaseColorsFor
 /**
  * Month calendar where every date is a filled circle in its phase color,
  * like the calendar in built-in menstrual apps but in CycleWise's palette.
- * Tapping a date inspects that cycle day; past and future dates are all
- * modeled from the current rhythm.
+ * Tapping a date focuses its phase occurrence; it never changes the day shown
+ * elsewhere. Past and future dates are all modeled from the current rhythm.
  */
 @Composable
 fun PhaseCalendarCard(
@@ -52,7 +56,6 @@ fun PhaseCalendarCard(
     boundaries: CycleEngine.CyclePhaseBoundaries,
     selectedCycleDay: Int,
     isInspectingCustomDay: Boolean,
-    onSelectDay: (Int) -> Unit,
     onResetToToday: () -> Unit,
     modifier: Modifier = Modifier,
     today: SimpleDate = SimpleDate.today(),
@@ -70,6 +73,13 @@ fun PhaseCalendarCard(
             .filter { it <= today }
             .toSet()
     }
+
+    // Phase focus: tapping a date (or its legend) dims everything that is not
+    // the same phase of the same cycle occurrence, so the next cycle's same
+    // phase in the same month stays dim.
+    var focusedStartIso by rememberSaveable { mutableStateOf<String?>(null) }
+    var focusedPhaseName by rememberSaveable { mutableStateOf<String?>(null) }
+    val hasFocus = focusedStartIso != null && focusedPhaseName != null
 
     Surface(
         modifier = modifier.testTag("phase_calendar"),
@@ -160,6 +170,15 @@ fun PhaseCalendarCard(
                                     averageCycleLength = boundaries.cycleLength,
                                     targetDate = date
                                 )
+                                val phase = phaseForDay(cycleDay, boundaries)
+                                val occurrenceStart = owningCycleStart(
+                                    date = date,
+                                    lastPeriodStartDate = lastPeriodStartDate,
+                                    cycleLength = boundaries.cycleLength
+                                )
+                                val matchesFocus = hasFocus &&
+                                    occurrenceStart.toIsoString() == focusedStartIso &&
+                                    phase.name == focusedPhaseName
                                 CalendarDayCircle(
                                     date = date,
                                     cycleDay = cycleDay,
@@ -167,7 +186,17 @@ fun PhaseCalendarCard(
                                     isToday = date == today,
                                     isSelected = cycleDay == selectedCycleDay,
                                     isConfirmedPeriodDay = date in confirmedPeriodDates,
-                                    onClick = { onSelectDay(cycleDay) }
+                                    dimmed = hasFocus && !matchesFocus,
+                                    onClick = {
+                                        // Focus only: never changes the day shown elsewhere.
+                                        if (matchesFocus) {
+                                            focusedStartIso = null
+                                            focusedPhaseName = null
+                                        } else {
+                                            focusedStartIso = occurrenceStart.toIsoString()
+                                            focusedPhaseName = phase.name
+                                        }
+                                    }
                                 )
                             }
                         }
@@ -178,13 +207,40 @@ fun PhaseCalendarCard(
             Spacer(modifier = Modifier.height(2.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 PhaseId.entries.forEach { phase ->
                     val colors = phaseColorsFor(phase)
+                    val isFocused = focusedPhaseName == phase.name
+                    val legendAlpha by androidx.compose.animation.core.animateFloatAsState(
+                        targetValue = if (hasFocus && !isFocused) 0.35f else 1f,
+                        animationSpec = CycleMotion.snappyTween(),
+                        label = "legend_alpha_${phase.name}"
+                    )
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                if (isFocused) {
+                                    focusedStartIso = null
+                                    focusedPhaseName = null
+                                } else {
+                                    focusedStartIso = owningCycleStart(
+                                        date = today,
+                                        lastPeriodStartDate = lastPeriodStartDate,
+                                        cycleLength = boundaries.cycleLength
+                                    ).toIsoString()
+                                    focusedPhaseName = phase.name
+                                    // Keep the focused occurrence in view.
+                                    displayMonthKey = today.year * 100 + today.month
+                                }
+                            }
+                            .padding(vertical = 6.dp)
+                            .graphicsLayer { alpha = legendAlpha }
+                            .testTag("calendar_legend_${phase.name.lowercase()}"),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             modifier = Modifier
@@ -192,11 +248,13 @@ fun PhaseCalendarCard(
                                 .clip(CircleShape)
                                 .background(colors.accent)
                         )
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = phase.shortLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.Normal
+                            fontWeight = if (isFocused) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1
                         )
                     }
                 }
@@ -213,14 +271,10 @@ private fun CalendarDayCircle(
     isToday: Boolean,
     isSelected: Boolean,
     isConfirmedPeriodDay: Boolean,
+    dimmed: Boolean,
     onClick: () -> Unit
 ) {
-    val phaseId = when (cycleDay) {
-        in boundaries.menstrualRange -> PhaseId.MENSTRUAL
-        in boundaries.follicularRange -> PhaseId.FOLLICULAR
-        in boundaries.ovulatoryRange -> PhaseId.OVULATORY
-        else -> PhaseId.LUTEAL
-    }
+    val phaseId = phaseForDay(cycleDay, boundaries)
     val colors = phaseColorsFor(phaseId)
     val isEventDay = phaseId == PhaseId.MENSTRUAL || phaseId == PhaseId.OVULATORY
     // Period days that really happened are solid; predicted period days are
@@ -237,10 +291,17 @@ private fun CalendarDayCircle(
         else -> colors.onContainer
     }
 
+    val cellAlpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (dimmed) 0.22f else 1f,
+        animationSpec = CycleMotion.snappyTween(),
+        label = "calendar_day_alpha_${date.toIsoString()}"
+    )
+
     Box(
         modifier = Modifier
             .padding(vertical = 3.dp)
-            .size(36.dp),
+            .size(36.dp)
+            .graphicsLayer { alpha = cellAlpha },
         contentAlignment = Alignment.Center
     ) {
         if (isToday) {
@@ -277,3 +338,25 @@ private fun CalendarDayCircle(
 }
 
 private val WEEKDAY_LABELS = listOf("S", "M", "T", "W", "T", "F", "S")
+
+private fun phaseForDay(cycleDay: Int, boundaries: CycleEngine.CyclePhaseBoundaries): PhaseId =
+    when (cycleDay) {
+        in boundaries.menstrualRange -> PhaseId.MENSTRUAL
+        in boundaries.follicularRange -> PhaseId.FOLLICULAR
+        in boundaries.ovulatoryRange -> PhaseId.OVULATORY
+        else -> PhaseId.LUTEAL
+    }
+
+/**
+ * The period start that owns [date]. Phase focus compares this, so the same
+ * phase in the next cycle (same month) is a different occurrence.
+ */
+private fun owningCycleStart(
+    date: SimpleDate,
+    lastPeriodStartDate: SimpleDate,
+    cycleLength: Int
+): SimpleDate {
+    val days = lastPeriodStartDate.daysUntil(date)
+    val offset = Math.floorDiv(days, cycleLength)
+    return lastPeriodStartDate.plusDays(offset * cycleLength)
+}
