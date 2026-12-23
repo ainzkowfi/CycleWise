@@ -13,6 +13,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,6 +62,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,6 +80,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -138,6 +141,18 @@ fun TodayScreen(
     val userName = uiState.configuration.userName.trim()
     // Late-period notice is dismissible for the current session.
     var lateDismissed by rememberSaveable(uiState.daysLate) { mutableStateOf(false) }
+    // Calendar phase focus lives here so a tap anywhere outside the calendar
+    // can clear it.
+    var calendarFocusStart by rememberSaveable { mutableStateOf<String?>(null) }
+    var calendarFocusPhase by rememberSaveable { mutableStateOf<String?>(null) }
+    val hasCalendarFocus = calendarFocusStart != null && calendarFocusPhase != null
+    // Navigating away counts as leaving the calendar: reset on dispose.
+    DisposableEffect(Unit) {
+        onDispose {
+            calendarFocusStart = null
+            calendarFocusPhase = null
+        }
+    }
     val greeting = when (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) {
         in 5..11 -> "Good morning"
         in 12..16 -> "Good afternoon"
@@ -145,9 +160,24 @@ fun TodayScreen(
         else -> "Hello"
     }
 
+    Box(modifier = modifier.fillMaxSize()) {
     LazyColumn(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
+            .then(
+                // Tapping anywhere outside the calendar clears the phase focus.
+                // The calendar consumes its own taps, so only outside taps land here.
+                if (hasCalendarFocus) {
+                    Modifier.pointerInput(Unit) {
+                        detectTapGestures {
+                            calendarFocusStart = null
+                            calendarFocusPhase = null
+                        }
+                    }
+                } else {
+                    Modifier
+                }
+            )
             .testTag("today_lazy_list"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -631,6 +661,12 @@ fun TodayScreen(
                 isInspectingCustomDay = uiState.isInspectingCustomDay,
                 onResetToToday = onResetToToday,
                 pastPeriodStarts = uiState.configuration.pastPeriodStarts,
+                focusedStartIso = calendarFocusStart,
+                focusedPhaseName = calendarFocusPhase,
+                onFocusChange = { startIso, phaseName ->
+                    calendarFocusStart = startIso
+                    calendarFocusPhase = phaseName
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 640.dp)
@@ -706,6 +742,7 @@ fun TodayScreen(
         }
 
         item { Spacer(modifier = Modifier.height(10.dp + com.example.ui.LocalFloatingBottomBarPadding.current)) }
+    }
     }
 }
 

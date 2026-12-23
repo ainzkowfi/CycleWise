@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -59,7 +61,10 @@ fun PhaseCalendarCard(
     onResetToToday: () -> Unit,
     modifier: Modifier = Modifier,
     today: SimpleDate = SimpleDate.today(),
-    pastPeriodStarts: List<SimpleDate> = emptyList()
+    pastPeriodStarts: List<SimpleDate> = emptyList(),
+    focusedStartIso: String? = null,
+    focusedPhaseName: String? = null,
+    onFocusChange: (startIso: String?, phaseName: String?) -> Unit = { _, _ -> }
 ) {
     // Saved month key because SimpleDate isn't Bundle-storable.
     var displayMonthKey by rememberSaveable { mutableIntStateOf(today.year * 100 + today.month) }
@@ -74,15 +79,17 @@ fun PhaseCalendarCard(
             .toSet()
     }
 
-    // Phase focus: tapping a date (or its legend) dims everything that is not
-    // the same phase of the same cycle occurrence, so the next cycle's same
-    // phase in the same month stays dim.
-    var focusedStartIso by rememberSaveable { mutableStateOf<String?>(null) }
-    var focusedPhaseName by rememberSaveable { mutableStateOf<String?>(null) }
+    // Phase focus is hoisted to the screen so tapping outside can clear it.
+    // It is keyed by cycle occurrence, so the next cycle's same phase in the
+    // same month stays dim.
     val hasFocus = focusedStartIso != null && focusedPhaseName != null
 
     Surface(
-        modifier = modifier.testTag("phase_calendar"),
+        modifier = modifier
+            .testTag("phase_calendar")
+            // Taps inside the card must not reach the screen's tap-outside
+            // detector; child clickables still get priority over this.
+            .pointerInput(Unit) { detectTapGestures { } },
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface
     ) {
@@ -190,11 +197,9 @@ fun PhaseCalendarCard(
                                     onClick = {
                                         // Focus only: never changes the day shown elsewhere.
                                         if (matchesFocus) {
-                                            focusedStartIso = null
-                                            focusedPhaseName = null
+                                            onFocusChange(null, null)
                                         } else {
-                                            focusedStartIso = occurrenceStart.toIsoString()
-                                            focusedPhaseName = phase.name
+                                            onFocusChange(occurrenceStart.toIsoString(), phase.name)
                                         }
                                     }
                                 )
@@ -223,15 +228,16 @@ fun PhaseCalendarCard(
                             .clip(RoundedCornerShape(8.dp))
                             .clickable {
                                 if (isFocused) {
-                                    focusedStartIso = null
-                                    focusedPhaseName = null
+                                    onFocusChange(null, null)
                                 } else {
-                                    focusedStartIso = owningCycleStart(
-                                        date = today,
-                                        lastPeriodStartDate = lastPeriodStartDate,
-                                        cycleLength = boundaries.cycleLength
-                                    ).toIsoString()
-                                    focusedPhaseName = phase.name
+                                    onFocusChange(
+                                        owningCycleStart(
+                                            date = today,
+                                            lastPeriodStartDate = lastPeriodStartDate,
+                                            cycleLength = boundaries.cycleLength
+                                        ).toIsoString(),
+                                        phase.name
+                                    )
                                     // Keep the focused occurrence in view.
                                     displayMonthKey = today.year * 100 + today.month
                                 }
