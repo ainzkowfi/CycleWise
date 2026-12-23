@@ -16,8 +16,8 @@ android {
     applicationId = "com.ainzkowfi.cyclewise"
     minSdk = 24
     targetSdk = 36
-    versionCode = System.getenv("CI_VERSION_CODE")?.toIntOrNull() ?: 1
-    versionName = System.getenv("CI_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0"
+    versionCode = System.getenv("CI_VERSION_CODE")?.toIntOrNull() ?: 19
+    versionName = System.getenv("CI_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0.19"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
