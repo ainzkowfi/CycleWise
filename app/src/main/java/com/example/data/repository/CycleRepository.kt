@@ -243,4 +243,29 @@ class CycleRepository(
     suspend fun deleteSymptomLog(id: Long) {
         symptomLogDao.deleteLogById(id)
     }
+
+    /** Logs (if any) already recorded for [insight]'s date and symptom title. */
+    suspend fun symptomLogsForDateAndTitle(insight: DailyInsight, symptomTitle: String): List<SymptomLogEntity> =
+        symptomLogDao.logsForDateAndTitle(insight.targetDate.toIsoString(), symptomTitle)
+
+    /**
+     * Toggles one symptom for [insight]'s date: removes today's rows when the
+     * symptom is already logged, otherwise inserts one. Returns true when the
+     * symptom is logged after the call.
+     */
+    suspend fun toggleSymptomLog(
+        insight: DailyInsight,
+        query: String,
+        match: SymptomMatchResult
+    ): Boolean {
+        val dateIso = insight.targetDate.toIsoString()
+        val existing = symptomLogDao.logsForDateAndTitle(dateIso, match.symptom.symptom)
+        return if (existing.isNotEmpty()) {
+            symptomLogDao.deleteLogsForDateAndTitle(dateIso, match.symptom.symptom)
+            false
+        } else {
+            logSymptom(insight, query, match)
+            true
+        }
+    }
 }

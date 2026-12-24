@@ -40,6 +40,15 @@ interface SymptomLogDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertLog(log: SymptomLogEntity)
 
+    @Query(
+        "SELECT * FROM symptom_logs WHERE dateIso = :dateIso AND matchedSymptomTitle = :title " +
+            "ORDER BY createdAtMillis DESC"
+    )
+    suspend fun logsForDateAndTitle(dateIso: String, title: String): List<SymptomLogEntity>
+
+    @Query("DELETE FROM symptom_logs WHERE dateIso = :dateIso AND matchedSymptomTitle = :title")
+    suspend fun deleteLogsForDateAndTitle(dateIso: String, title: String)
+
     @Query("DELETE FROM symptom_logs WHERE id = :id")
     suspend fun deleteLogById(id: Long)
 

@@ -9,4 +9,6 @@
     <string name="fertile_window_badge">Fertile Window</string>
     <string name="cycle_settings_title">Cycle Rhythm Settings</string>
     <string name="symptom_search_placeholder">Search how you feel (e.g., bloating, fatigue, cravings)</string>
+    <string name="widget_name">CycleWise today</string>
+    <string name="widget_description">Your cycle day, phase and a quick symptom log.</string>
 </resources>

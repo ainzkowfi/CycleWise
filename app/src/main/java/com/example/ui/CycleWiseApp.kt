@@ -63,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -73,6 +74,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.glance.appwidget.updateAll
 import com.example.R
 import com.example.data.knowledge.GlossaryTerm
 import com.example.domain.model.PhaseId
@@ -89,6 +91,7 @@ import com.example.ui.theme.NewsreaderFontFamily
 import com.example.ui.theme.phaseColorsFor
 import com.example.ui.viewmodel.AppDestination
 import com.example.ui.viewmodel.CycleViewModel
+import com.example.widget.CycleWiseWidget
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -143,6 +146,39 @@ fun CycleWiseApp(
                 delay(5 * 60 * 1000L)
                 viewModel.checkForUpdatesIfDue()
             }
+        }
+    }
+
+    // Keep the home-screen widget in step with cycle and symptom changes made
+    // in the app. The snapshot only changes when the visible widget inputs do.
+    val widgetContext = LocalContext.current
+    val widgetSnapshot = remember(
+        uiState.configuration,
+        uiState.symptomLogs,
+        uiState.dailyInsight?.targetDate,
+        uiState.dailyInsight?.cycleDay,
+        uiState.dailyInsight?.phase?.id
+    ) {
+        buildString {
+            append(uiState.configuration.lastPeriodStartDate.toIsoString())
+            append('|').append(uiState.configuration.averageCycleLength)
+            append('|').append(uiState.configuration.typicalPeriodDuration)
+            append('|').append(uiState.configuration.averageLutealLength)
+            append('|').append(uiState.configuration.primaryGoal.name)
+            append('|').append(uiState.configuration.onHormonalBirthControl)
+            append('|').append(uiState.configuration.pastPeriodStarts.joinToString(","))
+            append('|').append(uiState.configuration.ovulationDates.joinToString(","))
+            append('|').append(uiState.dailyInsight?.cycleDay)
+            append('|').append(uiState.dailyInsight?.phase?.id)
+            uiState.symptomLogs.forEach { log ->
+                append('|').append(log.id).append(':').append(log.dateIso)
+                    .append(':').append(log.matchedSymptomTitle)
+            }
+        }
+    }
+    LaunchedEffect(widgetSnapshot) {
+        if (!uiState.isLoading) {
+            CycleWiseWidget().updateAll(widgetContext)
         }
     }
 
