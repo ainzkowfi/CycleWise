@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.data.knowledge.GlossaryTerm
+import com.example.ui.theme.EnforceDarkSystemBarIcons
 
 /** One readable entry inside a reference group. */
 data class ReferenceEntry(
@@ -47,6 +48,7 @@ fun ReferenceLibraryBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState
     ) {
+        EnforceDarkSystemBarIcons()
         Column(
             modifier = Modifier
                 .fillMaxWidth()

@@ -209,7 +209,7 @@ class CyclePreferencesRepository(private val context: Context) {
     }
 
     val showChartsFlow: Flow<Boolean> = context.cycleDataStore.data.map { prefs ->
-        prefs[Keys.SHOW_CHARTS] ?: false
+        prefs[Keys.SHOW_CHARTS] ?: true
     }
 
     suspend fun setShowCharts(enabled: Boolean) {

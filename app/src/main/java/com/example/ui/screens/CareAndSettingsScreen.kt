@@ -82,6 +82,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -116,6 +117,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
 import com.example.data.knowledge.CycleGlossary
 import com.example.data.knowledge.GlossaryTerm
@@ -134,6 +138,10 @@ import com.example.ui.components.CareSheetItem
 import com.example.ui.components.ReferenceEntry
 import com.example.ui.components.ReferenceGroup
 import com.example.ui.components.ReferenceLibraryBottomSheet
+import com.example.ui.components.buildAppNotificationSettingsIntent
+import com.example.ui.components.formatReminderTime
+import com.example.ui.components.hasNotificationPermission
+import com.example.ui.theme.EnforceDarkSystemBarIcons
 import com.example.ui.theme.NewsreaderFontFamily
 import com.example.ui.theme.phaseColorsFor
 import com.example.ui.components.staggeredEntrance
@@ -1186,19 +1194,37 @@ fun CycleSettingsBottomSheet(
     val hairline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
 
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var hasNotifPermission by remember { mutableStateOf(hasNotificationPermission(context)) }
+    var notificationPermissionDenied by remember { mutableStateOf(false) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val granted = hasNotificationPermission(context)
+                hasNotifPermission = granted
+                if (granted) {
+                    notificationPermissionDenied = false
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) onToggleDailyReminder(true)
+        hasNotifPermission = granted
+        if (granted) {
+            notificationPermissionDenied = false
+            onToggleDailyReminder(true)
+        } else {
+            notificationPermissionDenied = true
+        }
     }
     val requestReminderToggle: (Boolean) -> Unit = { enabled ->
-        val needsPermission = enabled &&
-            Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) != PackageManager.PERMISSION_GRANTED
-        if (needsPermission) {
+        if (enabled && !hasNotificationPermission(context)) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
             onToggleDailyReminder(enabled)
@@ -1209,6 +1235,7 @@ fun CycleSettingsBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState
     ) {
+        EnforceDarkSystemBarIcons()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1723,6 +1750,41 @@ fun CycleSettingsBottomSheet(
                             }
                         }
                     }
+
+                    if (!hasNotifPermission && (notificationPermissionDenied || dailyReminderEnabled)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "Notification permission is off. Allow notifications so daily check-ins can reach you.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (!notificationPermissionDenied) {
+                                    TextButton(
+                                        onClick = {
+                                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        },
+                                        modifier = Modifier.testTag("settings_reminder_allow_permission")
+                                    ) {
+                                        Text("Allow")
+                                    }
+                                }
+                                TextButton(
+                                    onClick = {
+                                        context.startActivity(buildAppNotificationSettingsIntent(context))
+                                    },
+                                    modifier = Modifier.testTag("settings_reminder_open_settings")
+                                ) {
+                                    Text("Open settings")
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -2137,16 +2199,6 @@ private fun SettingsSectionCard(
             )
         }
     }
-}
-
-/** 14:05 -> "2:05 PM" */
-private fun formatReminderTime(hour: Int, minute: Int): String {
-    val suffix = if (hour < 12) "AM" else "PM"
-    val displayHour = when (val h = hour % 12) {
-        0 -> 12
-        else -> h
-    }
-    return "$displayHour:${minute.toString().padStart(2, '0')} $suffix"
 }
 
 @Composable

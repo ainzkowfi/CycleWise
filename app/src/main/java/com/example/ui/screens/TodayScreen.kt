@@ -139,8 +139,6 @@ fun TodayScreen(
     )
     val hairline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
     val userName = uiState.configuration.userName.trim()
-    // Late-period notice is dismissible for the current session.
-    var lateDismissed by rememberSaveable(uiState.daysLate) { mutableStateOf(false) }
     // Calendar phase focus lives here so a tap anywhere outside the calendar
     // can clear it.
     var calendarFocusStart by rememberSaveable { mutableStateOf<String?>(null) }
@@ -356,7 +354,7 @@ fun TodayScreen(
 
                 PhaseProportionBar(
                     boundaries = boundaries,
-                    selectedCycleDay = insight.cycleDay
+                    selectedCycleDay = insight.modelCycleDay
                 )
 
                 val today = SimpleDate.today()
@@ -545,7 +543,7 @@ fun TodayScreen(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "A guided setup can walk you through your cycle, name and focus in a few steps. Take a quick look, or keep everything as it is — your cycle stays the same either way.",
+                                    text = "A guided setup can walk you through your cycle, name, focus, and daily check-in in a few steps. Take a quick look, or keep everything as it is — your cycle stays the same either way.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -571,76 +569,11 @@ fun TodayScreen(
             }
         }
 
-        // Period later than expected: keep predictions anchored to reality
-        if (uiState.daysLate > 0 && !lateDismissed) {
-            val config = uiState.configuration
-            val daysSince = config.lastPeriodStartDate.daysUntil(SimpleDate.today())
-            item {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = AmberSoft.copy(alpha = 0.78f),
-                    border = BorderStroke(0.9.dp, AmberGold.copy(alpha = 0.35f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 640.dp)
-                        .testTag("late_period_card")
-                        .staggeredEntrance(2)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(CircleShape)
-                                    .background(AmberGold.copy(alpha = 0.14f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.CalendarMonth,
-                                    contentDescription = null,
-                                    tint = AmberDeep,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = "Your period may be late",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = AmberDeep
-                                )
-                                Text(
-                                    text = "It's been $daysSince days since ${config.lastPeriodStartDate.toDisplayString()}, and your cycle average is ${config.averageCycleLength} days. Cycles vary, but if your period has started, logging the real date keeps your phases accurate.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                            TextButton(
-                                onClick = { lateDismissed = true },
-                                modifier = Modifier.testTag("late_period_not_yet_button")
-                            ) {
-                                Text("Not yet")
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
         // 2. Daily Insight & Infos Card (prioritized at top before chart)
         item {
             DailyInsightCard(
                 insight = insight,
+                lastPeriodStartDate = uiState.configuration.lastPeriodStartDate,
                 hairline = hairline,
                 showCharts = showCharts,
                 onTermClick = onTermClick,
@@ -860,6 +793,7 @@ private fun MetricPill(
 @Composable
 private fun DailyInsightCard(
     insight: DailyInsight,
+    lastPeriodStartDate: SimpleDate,
     hairline: Color,
     showCharts: Boolean,
     onTermClick: (GlossaryTerm) -> Unit,
@@ -909,8 +843,18 @@ private fun DailyInsightCard(
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
+                    val footerText = if (insight.isOverdue) {
+                        val lateLabel = if (insight.daysLate > 0) {
+                            "${insight.daysLate} ${if (insight.daysLate == 1) "day" else "days"} past your ${insight.cycleLength}-day avg"
+                        } else {
+                            "Expected around today"
+                        }
+                        "$lateLabel · Last period ${lastPeriodStartDate.toShortString()}"
+                    } else {
+                        "Days ${insight.phaseDayRange.first}–${insight.phaseDayRange.last}"
+                    }
                     Text(
-                        text = "Days ${insight.phaseDayRange.first}–${insight.phaseDayRange.last}",
+                        text = footerText,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

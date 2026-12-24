@@ -1,7 +1,11 @@
 package com.example.ui.screens
 
+import android.Manifest
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -42,8 +46,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -51,10 +59,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -69,6 +82,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -78,29 +92,40 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
+import com.example.data.local.DailyReminderSettings
 import com.example.domain.engine.CycleEngine
 import com.example.domain.model.CycleConfiguration
 import com.example.domain.model.CycleGoal
 import com.example.domain.model.SimpleDate
+import com.example.ui.components.buildAppNotificationSettingsIntent
+import com.example.ui.components.formatReminderTime
+import com.example.ui.components.hasNotificationPermission
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Five-step guided onboarding: welcome, name, last period date, rhythm, focus.
- * Every input is optional, and the name never leaves the device.
+ * Six-step guided onboarding: welcome, name, last period date, rhythm, focus, daily check-in.
+ * Every input is optional, and all cycle data stays on the device.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OnboardingScreen(
     initialConfig: CycleConfiguration,
+    initialDailyReminder: DailyReminderSettings = DailyReminderSettings(),
     onComplete: (
         lastPeriodStartDate: SimpleDate,
         averageCycleLength: Int,
         typicalPeriodDuration: Int,
         primaryGoal: CycleGoal,
-        userName: String
+        userName: String,
+        dailyReminderEnabled: Boolean,
+        dailyReminderHour: Int,
+        dailyReminderMinute: Int
     ) -> Unit,
     onSkip: () -> Unit,
     modifier: Modifier = Modifier
@@ -128,6 +153,9 @@ fun OnboardingScreen(
         )
     }
     var selectedGoal by remember(initialConfig) { mutableStateOf(initialConfig.primaryGoal) }
+    var reminderEnabled by remember(initialDailyReminder) { mutableStateOf(initialDailyReminder.enabled) }
+    var reminderHour by remember(initialDailyReminder) { mutableIntStateOf(initialDailyReminder.hour) }
+    var reminderMinute by remember(initialDailyReminder) { mutableIntStateOf(initialDailyReminder.minute) }
 
     BackHandler(enabled = currentStep > 0) {
         currentStep -= 1
@@ -221,13 +249,34 @@ fun OnboardingScreen(
                         onContinue = { currentStep = 4 }
                     )
 
-                    else -> FocusStep(
+                    4 -> FocusStep(
                         selectedGoal = selectedGoal,
                         onGoalChange = { selectedGoal = it },
-                        onFinish = {
-                            onComplete(selectedDate, cycleLength, periodDuration, selectedGoal, userName)
-                        },
+                        onContinue = { currentStep = 5 },
                         onSkip = onSkip
+                    )
+
+                    else -> DailyCheckInStep(
+                        enabled = reminderEnabled,
+                        hour = reminderHour,
+                        minute = reminderMinute,
+                        onEnabledChange = { reminderEnabled = it },
+                        onTimeChange = { h, m ->
+                            reminderHour = h
+                            reminderMinute = m
+                        },
+                        onFinish = { enabledFinal ->
+                            onComplete(
+                                selectedDate,
+                                cycleLength,
+                                periodDuration,
+                                selectedGoal,
+                                userName,
+                                enabledFinal,
+                                reminderHour,
+                                reminderMinute
+                            )
+                        }
                     )
                 }
             }
@@ -260,13 +309,13 @@ private fun OnboardingProgressHeader(
                 )
             }
             Text(
-                text = "STEP $step OF 4",
+                text = "STEP $step OF 5",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         LinearProgressIndicator(
-            progress = { step / 4f },
+            progress = { step / 5f },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(4.dp)
@@ -580,7 +629,7 @@ private fun RhythmSlider(
 private fun FocusStep(
     selectedGoal: CycleGoal,
     onGoalChange: (CycleGoal) -> Unit,
-    onFinish: () -> Unit,
+    onContinue: () -> Unit,
     onSkip: () -> Unit
 ) {
     Column(
@@ -631,14 +680,14 @@ private fun FocusStep(
             )
         }
         Button(
-            onClick = onFinish,
+            onClick = onContinue,
             shape = RoundedCornerShape(50.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
-                .testTag("onboarding_finish_button")
+                .testTag("onboarding_focus_continue")
         ) {
-            Text("Finish Setup")
+            Text("Continue")
         }
         TextButton(
             onClick = onSkip,
@@ -646,6 +695,287 @@ private fun FocusStep(
         ) {
             Text("Skip for now")
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DailyCheckInStep(
+    enabled: Boolean,
+    hour: Int,
+    minute: Int,
+    onEnabledChange: (Boolean) -> Unit,
+    onTimeChange: (Int, Int) -> Unit,
+    onFinish: (Boolean) -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var hasPermission by remember { mutableStateOf(hasNotificationPermission(context)) }
+    var permissionDenied by remember { mutableStateOf(false) }
+    var pendingFinishOnGrant by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val granted = hasNotificationPermission(context)
+                hasPermission = granted
+                if (granted) {
+                    permissionDenied = false
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasPermission = granted
+        if (granted) {
+            permissionDenied = false
+            onEnabledChange(true)
+            if (pendingFinishOnGrant) {
+                pendingFinishOnGrant = false
+                onFinish(true)
+            }
+        } else {
+            pendingFinishOnGrant = false
+            permissionDenied = true
+        }
+    }
+
+    val requestEnable: (Boolean) -> Unit = { finishOnGrant ->
+        if (hasNotificationPermission(context)) {
+            hasPermission = true
+            permissionDenied = false
+            onEnabledChange(true)
+            if (finishOnGrant) {
+                onFinish(true)
+            }
+        } else {
+            pendingFinishOnGrant = finishOnGrant
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = "DAILY CHECK-IN",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary
+            )
+            Text(
+                text = "Want a gentle daily nudge?",
+                style = MaterialTheme.typography.headlineLarge,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = "A quiet, private reminder once a day when your page is ready. No symptoms, phases, or cycle details ever appear in the notification.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 1.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Notifications,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "Daily check-in",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Once a day, quietly",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = enabled && hasPermission,
+                            onCheckedChange = { checked ->
+                                if (checked) {
+                                    requestEnable(false)
+                                } else {
+                                    onEnabledChange(false)
+                                }
+                            },
+                            modifier = Modifier.testTag("onboarding_reminder_switch")
+                        )
+                    }
+
+                    AnimatedVisibility(visible = enabled && hasPermission) {
+                        Column {
+                            HorizontalDivider(
+                                thickness = 0.7.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { showTimePicker = true }
+                                    .padding(vertical = 4.dp)
+                                    .testTag("onboarding_reminder_time_row"),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Remind me at",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = formatReminderTime(hour, minute),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.testTag("onboarding_reminder_time_value")
+                                    )
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = "Change reminder time",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!hasPermission) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = if (permissionDenied) {
+                            "Notifications are currently blocked. Allow them in system settings to receive your daily check-in."
+                        } else {
+                            "You'll be asked for notification permission when you turn this on."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (permissionDenied) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                    if (permissionDenied) {
+                        TextButton(
+                            onClick = { context.startActivity(buildAppNotificationSettingsIntent(context)) },
+                            modifier = Modifier.testTag("onboarding_reminder_open_settings")
+                        ) {
+                            Text("Open notification settings")
+                        }
+                    }
+                }
+            }
+        }
+
+        val activeEnabled = enabled && hasPermission
+        Button(
+            onClick = {
+                if (activeEnabled) {
+                    onFinish(true)
+                } else {
+                    requestEnable(true)
+                }
+            },
+            shape = RoundedCornerShape(50.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .testTag("onboarding_finish_button")
+        ) {
+            Text(if (activeEnabled) "Finish Setup" else "Enable & Finish")
+        }
+
+        if (!activeEnabled) {
+            TextButton(
+                onClick = { onFinish(false) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("onboarding_reminder_skip")
+            ) {
+                Text("Maybe later")
+            }
+        }
+    }
+
+    if (showTimePicker) {
+        val timeState = rememberTimePickerState(
+            initialHour = hour,
+            initialMinute = minute,
+            is24Hour = false
+        )
+        AlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            title = { Text("Reminder time") },
+            text = { TimePicker(state = timeState) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onTimeChange(timeState.hour, timeState.minute)
+                        showTimePicker = false
+                    }
+                ) {
+                    Text("Set")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimePicker = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 

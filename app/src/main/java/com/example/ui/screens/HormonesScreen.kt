@@ -33,6 +33,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -68,9 +69,10 @@ fun HormonesScreen(
     onToggleHormone: (estrogen: Boolean?, progesterone: Boolean?, lh: Boolean?, fsh: Boolean?) -> Unit,
     onOpenSymptoms: () -> Unit = {},
     onDeleteLog: (Long) -> Unit = {},
+    onResetToToday: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val insight = uiState.dailyInsight ?: return
+    val insight = uiState.inspectedInsight ?: uiState.dailyInsight ?: return
     val phaseColors = phaseColorsFor(insight.phase.id)
     val visible = uiState.visibleHormones
     val hairline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
@@ -185,7 +187,7 @@ fun HormonesScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Day ${insight.cycleDay} · ${insight.phase.name}",
                                 style = MaterialTheme.typography.titleMedium.copy(
@@ -198,6 +200,14 @@ fun HormonesScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = phaseColors.accent
                             )
+                        }
+                        if (uiState.isInspectingCustomDay) {
+                            TextButton(
+                                onClick = onResetToToday,
+                                modifier = Modifier.testTag("chart_back_to_today")
+                            ) {
+                                Text("Back to today")
+                            }
                         }
                     }
 
@@ -237,7 +247,7 @@ fun HormonesScreen(
 
                     HormoneCurveCanvas(
                         curve = uiState.hormoneCurve,
-                        selectedCycleDay = insight.cycleDay,
+                        selectedCycleDay = insight.modelCycleDay,
                         predictedOvulationDay = insight.predictedOvulationDay,
                         visibleHormones = visible,
                         onSelectCycleDay = onSelectDay,
@@ -246,7 +256,7 @@ fun HormonesScreen(
                     )
 
                     Slider(
-                        value = insight.cycleDay.toFloat(),
+                        value = insight.modelCycleDay.toFloat(),
                         onValueChange = { onSelectDay(it.roundToInt()) },
                         valueRange = 1f..insight.cycleLength.toFloat(),
                         colors = SliderDefaults.colors(

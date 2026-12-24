@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.data.knowledge.CycleGlossary
 import com.example.data.knowledge.GlossaryTerm
+import com.example.ui.theme.EnforceDarkSystemBarIcons
 
 /**
  * Calm editorial sheet for the Cycle Wiki. Tapping a related term swaps the
@@ -39,6 +40,7 @@ fun GlossaryBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState
     ) {
+        EnforceDarkSystemBarIcons()
         Column(
             modifier = Modifier
                 .fillMaxWidth()

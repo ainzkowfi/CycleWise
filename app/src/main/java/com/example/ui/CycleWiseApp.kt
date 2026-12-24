@@ -1,5 +1,6 @@
 package com.example.ui
 
+import android.Manifest
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -81,6 +82,7 @@ import com.example.domain.model.PhaseId
 import com.example.ui.components.CycleMotion
 import com.example.ui.components.FloatingBlobBottomBar
 import com.example.ui.components.GlossaryBottomSheet
+import com.example.ui.components.hasNotificationPermission
 import com.example.ui.screens.CareScreen
 import com.example.ui.screens.CycleSettingsBottomSheet
 import com.example.ui.screens.HormonesScreen
@@ -152,6 +154,25 @@ fun CycleWiseApp(
     // Keep the home-screen widget in step with cycle and symptom changes made
     // in the app. The snapshot only changes when the visible widget inputs do.
     val widgetContext = LocalContext.current
+    var hasAskedNotificationPermissionThisSession by rememberSaveable { mutableStateOf(false) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        // Permission state is now updated in Android; the user's daily reminder
+        // schedule preference remains unchanged unless they opt in.
+    }
+
+    LaunchedEffect(uiState.isLoading, uiState.configuration.hasCompletedOnboarding) {
+        if (!uiState.isLoading &&
+            uiState.configuration.hasCompletedOnboarding &&
+            !hasAskedNotificationPermissionThisSession &&
+            !hasNotificationPermission(widgetContext)
+        ) {
+            hasAskedNotificationPermissionThisSession = true
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     val widgetSnapshot = remember(
         uiState.configuration,
         uiState.symptomLogs,
@@ -193,8 +214,24 @@ fun CycleWiseApp(
     if (!uiState.configuration.hasCompletedOnboarding) {
         OnboardingScreen(
             initialConfig = uiState.configuration,
-            onComplete = viewModel::completeOnboarding,
-            onSkip = viewModel::skipOnboarding
+            initialDailyReminder = uiState.dailyReminder,
+            onComplete = { lastPeriodStart, cycleLen, periodDur, goal, name, reminderEnabled, reminderHour, reminderMinute ->
+                hasAskedNotificationPermissionThisSession = true
+                viewModel.completeOnboarding(
+                    lastPeriodStartDate = lastPeriodStart,
+                    averageCycleLength = cycleLen,
+                    typicalPeriodDuration = periodDur,
+                    primaryGoal = goal,
+                    userName = name,
+                    dailyReminderEnabled = reminderEnabled,
+                    dailyReminderHour = reminderHour,
+                    dailyReminderMinute = reminderMinute
+                )
+            },
+            onSkip = {
+                hasAskedNotificationPermissionThisSession = true
+                viewModel.skipOnboarding()
+            }
         )
         return
     }
@@ -391,7 +428,8 @@ fun CycleWiseApp(
                                 onSelectDay = viewModel::selectCycleDay,
                                 onToggleHormone = viewModel::toggleHormoneVisibility,
                                 onOpenSymptoms = { currentDestination = AppDestination.SYMPTOMS },
-                                onDeleteLog = viewModel::deleteSymptomLog
+                                onDeleteLog = viewModel::deleteSymptomLog,
+                                onResetToToday = viewModel::resetToToday
                             )
                         }
                     }

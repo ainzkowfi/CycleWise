@@ -83,6 +83,24 @@ object CycleEngine {
         return Math.floorMod(daysElapsed, safeCycleLength) + 1
     }
 
+    /**
+     * Real elapsed cycle day when [targetDate] is on or after [lastPeriodStartDate]
+     * (can exceed [averageCycleLength] when a period hasn't been logged yet).
+     * Historical dates prior to [lastPeriodStartDate] still wrap to 1..cycleLength.
+     */
+    fun calculateActualCycleDay(
+        lastPeriodStartDate: SimpleDate,
+        averageCycleLength: Int,
+        targetDate: SimpleDate
+    ): Int {
+        val daysElapsed = lastPeriodStartDate.daysUntil(targetDate)
+        return if (daysElapsed >= 0) {
+            daysElapsed + 1
+        } else {
+            calculateCycleDay(lastPeriodStartDate, averageCycleLength, targetDate)
+        }
+    }
+
     fun resolveSubPhase(
         cycleDay: Int,
         boundaries: CyclePhaseBoundaries
@@ -156,9 +174,16 @@ object CycleEngine {
             averageLutealLength = averageLutealLength,
             typicalPeriodDuration = typicalPeriodDuration
         )
-        val cycleDay = calculateCycleDay(lastPeriodStartDate, boundaries.cycleLength, targetDate)
+        val daysElapsed = lastPeriodStartDate.daysUntil(targetDate)
+        val isOverdue = daysElapsed >= boundaries.cycleLength
+        val daysLate = (daysElapsed - boundaries.cycleLength).coerceAtLeast(0)
+        val displayDay = if (isOverdue) {
+            daysElapsed + 1
+        } else {
+            calculateCycleDay(lastPeriodStartDate, boundaries.cycleLength, targetDate)
+        }
         return getInsightForCycleDay(
-            cycleDay = cycleDay,
+            cycleDay = if (isOverdue) boundaries.cycleLength else displayDay,
             boundaries = boundaries,
             targetDate = targetDate,
             primaryGoal = primaryGoal,
@@ -166,7 +191,10 @@ object CycleEngine {
             loggedBbtCelsius = loggedBbtCelsius,
             bbtBaselineCelsius = bbtBaselineCelsius,
             loggedCervicalFluid = loggedCervicalFluid,
-            bbtHistoryCelsius = bbtHistoryCelsius
+            bbtHistoryCelsius = bbtHistoryCelsius,
+            isOverdue = isOverdue,
+            actualCycleDay = displayDay,
+            daysLate = daysLate
         )
     }
 
@@ -209,10 +237,14 @@ object CycleEngine {
         loggedBbtCelsius: Double? = null,
         bbtBaselineCelsius: Double = DEFAULT_BBT_BASELINE_C,
         loggedCervicalFluid: CervicalFluidType? = null,
-        bbtHistoryCelsius: List<Double> = emptyList()
+        bbtHistoryCelsius: List<Double> = emptyList(),
+        isOverdue: Boolean = false,
+        actualCycleDay: Int = cycleDay,
+        daysLate: Int = 0
     ): DailyInsight {
         val clampedDay = cycleDay.coerceIn(1, boundaries.cycleLength)
-        val subPhaseId = resolveSubPhase(clampedDay, boundaries)
+        val displayCycleDay = if (isOverdue) actualCycleDay.coerceAtLeast(boundaries.cycleLength + 1) else clampedDay
+        val subPhaseId = if (isOverdue) SubPhaseId.LUTEAL_LATE_PMS else resolveSubPhase(clampedDay, boundaries)
         val phaseId = subPhaseId.parentPhase
         val phase = PhysiologyKnowledgeBase.getPhase(phaseId)
         val phaseRange = phaseRangeFor(phaseId, boundaries)
@@ -223,8 +255,12 @@ object CycleEngine {
             onHormonalBirthControl = onHormonalBirthControl
         )
 
-        val expectedReactions = if (onHormonalBirthControl) {
-            if (clampedDay in boundaries.menstrualRange) {
+        val expectedReactions = when {
+            onHormonalBirthControl && isOverdue -> listOf(
+                "Waiting for a withdrawal bleed — no bleed logged yet",
+                "Steady suppressed hormone baseline until your next cycle starts"
+            )
+            onHormonalBirthControl -> if (clampedDay in boundaries.menstrualRange) {
                 listOf(
                     "Withdrawal bleed & mild prostaglandin cramping",
                     "Consistent baseline hormone levels (no endogenous spike)"
@@ -236,8 +272,12 @@ object CycleEngine {
                     "Predictable day-to-day baseline without natural LH surge"
                 )
             }
-        } else {
-            buildExpectedReactions(
+            isOverdue -> listOf(
+                "Period-like cramps, pelvic heaviness, or backache without bleeding yet",
+                "Bloating, breast tenderness, fatigue, or mood shifts from late-cycle progesterone",
+                "Ovulation may have been delayed — log your period once bleeding starts"
+            )
+            else -> buildExpectedReactions(
                 subPhaseId = subPhaseId,
                 defaultSymptoms = phase.commonSymptoms.map { it.symptom },
                 cycleDay = clampedDay,
@@ -245,29 +285,44 @@ object CycleEngine {
             )
         }
 
-        val daysUntilNextPeriod = (boundaries.cycleLength - clampedDay + 1).coerceAtLeast(1)
+        val daysUntilNextPeriod = if (isOverdue) {
+            0
+        } else {
+            (boundaries.cycleLength - clampedDay + 1).coerceAtLeast(1)
+        }
         val fertileStart = (boundaries.predictedOvulationDay - 5).coerceAtLeast(boundaries.menstrualRange.last + 1)
         val fertileEnd = boundaries.predictedOvulationDay
         val isFertileWindow = !onHormonalBirthControl && (
-            clampedDay in fertileStart..fertileEnd || loggedCervicalFluid == CervicalFluidType.EGG_WHITE
+            (!isOverdue && clampedDay in fertileStart..fertileEnd) ||
+                loggedCervicalFluid == CervicalFluidType.EGG_WHITE
             )
 
         val span = (phaseRange.last - phaseRange.first).coerceAtLeast(1)
-        val phaseProgress = ((clampedDay - phaseRange.first).toFloat() / span.toFloat()).coerceIn(0f, 1f)
-
-        val (headline, warmSummary) = if (onHormonalBirthControl) {
-            PhysiologyKnowledgeBase.hormonalBcSummary(clampedDay, boundaries.periodDuration)
+        val phaseProgress = if (isOverdue) {
+            1f
         } else {
-            PhysiologyKnowledgeBase.headlineFor(
+            ((clampedDay - phaseRange.first).toFloat() / span.toFloat()).coerceIn(0f, 1f)
+        }
+
+        val (headline, warmSummary) = when {
+            onHormonalBirthControl && isOverdue -> {
+                "Waiting for your next bleed" to
+                    "The app stays in your current cycle instead of starting a new one automatically — log the date once bleeding begins."
+            }
+            onHormonalBirthControl -> PhysiologyKnowledgeBase.hormonalBcSummary(clampedDay, boundaries.periodDuration)
+            isOverdue -> {
+                "No period logged yet — still in late luteal" to
+                    "Period-like symptoms without bleeding can happen when ovulation is delayed or bleeding is close. If pregnancy is possible, a home test is the simplest check."
+            }
+            else -> PhysiologyKnowledgeBase.headlineFor(
                 subPhaseId = subPhaseId,
                 cycleDay = clampedDay,
                 predictedOvulationDay = boundaries.predictedOvulationDay
-            ) to
-                PhysiologyKnowledgeBase.warmSummaryFor(
-                    subPhaseId = subPhaseId,
-                    cycleDay = clampedDay,
-                    predictedOvulationDay = boundaries.predictedOvulationDay
-                )
+            ) to PhysiologyKnowledgeBase.warmSummaryFor(
+                subPhaseId = subPhaseId,
+                cycleDay = clampedDay,
+                predictedOvulationDay = boundaries.predictedOvulationDay
+            )
         }
 
         val goalFocusNote = PhysiologyKnowledgeBase.goalFocusNoteFor(
@@ -284,21 +339,27 @@ object CycleEngine {
                 bbtBaselineCelsius
             )
 
+        val subPhaseLabel = when {
+            onHormonalBirthControl && isOverdue -> "Hormonal BC · Waiting for bleed"
+            onHormonalBirthControl -> {
+                if (clampedDay in boundaries.menstrualRange) "Hormonal BC · Withdrawal Bleed Window"
+                else "Hormonal BC · Steady Active Days"
+            }
+            isOverdue && daysLate <= 0 -> "Late Cycle · Period expected"
+            isOverdue -> "Late Cycle · $daysLate ${if (daysLate == 1) "day" else "days"} past average"
+            else -> subPhaseId.label
+        }
+
         return DailyInsight(
             targetDate = targetDate,
-            cycleDay = clampedDay,
+            cycleDay = displayCycleDay,
             cycleLength = boundaries.cycleLength,
             periodDuration = boundaries.periodDuration,
             lutealLength = boundaries.lutealLength,
             predictedOvulationDay = boundaries.predictedOvulationDay,
             phase = phase,
             subPhaseId = subPhaseId,
-            subPhaseLabel = if (onHormonalBirthControl) {
-                if (clampedDay in boundaries.menstrualRange) "Hormonal BC · Withdrawal Bleed Window"
-                else "Hormonal BC · Steady Active Days"
-            } else {
-                subPhaseId.label
-            },
+            subPhaseLabel = subPhaseLabel,
             phaseDayRange = phaseRange,
             headline = headline,
             warmSummary = warmSummary,
@@ -314,7 +375,10 @@ object CycleEngine {
             loggedBbtCelsius = loggedBbtCelsius,
             bbtConfirmedOvulation = bbtConfirmed,
             loggedCervicalFluid = loggedCervicalFluid,
-            phaseProgress = phaseProgress
+            phaseProgress = phaseProgress,
+            isOverdue = isOverdue,
+            daysLate = daysLate,
+            modelCycleDay = clampedDay
         )
     }
 

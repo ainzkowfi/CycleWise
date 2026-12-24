@@ -77,6 +77,7 @@ data class CycleUiState(
     val selectedCycleDay: Int = 14,
     val isInspectingCustomDay: Boolean = false,
     val dailyInsight: DailyInsight? = null,
+    val inspectedInsight: DailyInsight? = null,
     val hormoneCurve: List<HormoneDataPoint> = emptyList(),
     val visibleHormones: VisibleHormones = VisibleHormones(),
     val symptomQuery: String = "",
@@ -89,7 +90,7 @@ data class CycleUiState(
     val appVersionName: String = BuildConfig.VERSION_NAME,
     val updateState: UpdateState = UpdateState.Idle,
     val dailyReminder: DailyReminderSettings = DailyReminderSettings(),
-    val showCharts: Boolean = false,
+    val showCharts: Boolean = true,
     /** Days past the expected period start with no new period logged (0 = on time). */
     val daysLate: Int = 0,
     /**
@@ -168,24 +169,16 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
         val daysLateNow =
             (config.lastPeriodStartDate.daysUntil(today) - config.averageCycleLength - marginDays)
                 .coerceAtLeast(0)
-        val wrappedInsight = repository.calculateInsightForDate(config, today, signals)
-        // While a period is overdue, keep the current cycle's late-luteal state.
-        // Wrapping into a phantom new cycle would present "Day 9 · Follicular"
-        // (or even ovulation) as if a period had happened.
-        val todayInsight = if (daysLateNow > 0) {
-            repository.calculateInsightForCycleDay(config, config.averageCycleLength, signals)
-        } else {
-            wrappedInsight
-        }
-        val activeDay = (interaction.dayOverride ?: todayInsight.cycleDay)
+        val todayInsight = repository.calculateInsightForDate(config, today, signals)
+        val activeDay = (interaction.dayOverride ?: todayInsight.modelCycleDay)
             .coerceIn(1, config.averageCycleLength)
-        val activeInsight = if (activeDay == todayInsight.cycleDay && interaction.dayOverride == null) {
+        val inspectedInsight = if (interaction.dayOverride == null) {
             todayInsight
         } else {
             repository.calculateInsightForCycleDay(config, activeDay, signals)
         }
         val curve = repository.generateHormoneCurve(config)
-        val matches = repository.matchSymptoms(interaction.query, activeInsight)
+        val matches = repository.matchSymptoms(interaction.query, todayInsight)
         val patterns = SymptomHistoryStats.computePhasePatterns(logs)
         val timingPatterns = SymptomHistoryStats.computeTimingPatterns(
             logs = logs,
@@ -198,8 +191,9 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
             configuration = config,
             todayCycleDay = todayInsight.cycleDay,
             selectedCycleDay = activeDay,
-            isInspectingCustomDay = interaction.dayOverride != null && interaction.dayOverride != todayInsight.cycleDay,
-            dailyInsight = activeInsight,
+            isInspectingCustomDay = interaction.dayOverride != null && interaction.dayOverride != todayInsight.modelCycleDay,
+            dailyInsight = todayInsight,
+            inspectedInsight = inspectedInsight,
             hormoneCurve = curve,
             visibleHormones = interaction.visible,
             symptomQuery = interaction.query,
@@ -437,8 +431,12 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
         averageCycleLength: Int,
         typicalPeriodDuration: Int,
         primaryGoal: CycleGoal,
-        userName: String = ""
+        userName: String = "",
+        dailyReminderEnabled: Boolean? = null,
+        dailyReminderHour: Int? = null,
+        dailyReminderMinute: Int? = null
     ) {
+        val appContext = getApplication<Application>()
         viewModelScope.launch {
             val current = uiState.value.configuration
             repository.saveConfiguration(
@@ -451,6 +449,17 @@ class CycleViewModel(application: Application) : AndroidViewModel(application) {
                 markOnboardingComplete = true
             )
             repository.updateUserName(userName)
+            if (dailyReminderEnabled != null) {
+                val existing = uiState.value.dailyReminder
+                val hour = dailyReminderHour ?: existing.hour
+                val minute = dailyReminderMinute ?: existing.minute
+                repository.setDailyReminder(dailyReminderEnabled, hour, minute)
+                if (dailyReminderEnabled) {
+                    DailyReminderScheduler.schedule(appContext, hour, minute)
+                } else {
+                    DailyReminderScheduler.cancel(appContext)
+                }
+            }
             repository.markWelcomeSetupSeen()
             selectedDayOverride.value = null
         }

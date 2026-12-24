@@ -299,7 +299,13 @@ data class DailyInsight(
     val loggedBbtCelsius: Double? = null,
     val bbtConfirmedOvulation: Boolean = false,
     val loggedCervicalFluid: CervicalFluidType? = null,
-    val phaseProgress: Float
+    val phaseProgress: Float,
+    /** True when targetDate is past lastPeriodStartDate + cycleLength with no new period logged. */
+    val isOverdue: Boolean = false,
+    /** Days past the expected period start (0 when on time or expected today). */
+    val daysLate: Int = 0,
+    /** Always clamped to 1..cycleLength for chart/bar/slider indexing. */
+    val modelCycleDay: Int = cycleDay
 )
 
 data class SymptomMatchResult(
@@ -387,4 +393,4 @@ data class CycleConfiguration(
 }
 
 /** Bump when the guided Welcome Setup changes enough to re-announce it. */
-const val CURRENT_WELCOME_SETUP_VERSION = 2
+const val CURRENT_WELCOME_SETUP_VERSION = 3

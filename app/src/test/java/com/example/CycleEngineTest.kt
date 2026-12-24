@@ -347,5 +347,40 @@ class CycleEngineTest {
         assertEquals("Mild one-sided lower pelvic twinge", summary.topSymptoms.first().symptomTitle)
         assertEquals(2, summary.topSymptoms.first().count)
     }
+
+    @Test
+    fun `overdue unlogged cycle stays in late luteal with no fake fertile window`() {
+        val lastStart = SimpleDate(2026, 11, 17)
+        val today = SimpleDate(2026, 12, 23)
+        val insight = CycleEngine.getDailyInsight(
+            lastPeriodStartDate = lastStart,
+            averageCycleLength = 28,
+            averageLutealLength = 14,
+            targetDate = today
+        )
+
+        assertTrue(insight.isOverdue)
+        assertEquals(37, insight.cycleDay)
+        assertEquals(28, insight.modelCycleDay)
+        assertEquals(8, insight.daysLate)
+        assertEquals(PhaseId.LUTEAL, insight.phase.id)
+        assertEquals(SubPhaseId.LUTEAL_LATE_PMS, insight.subPhaseId)
+        assertFalse(insight.isFertileWindow)
+        assertEquals(0, insight.daysUntilNextPeriod)
+        assertTrue(insight.subPhaseLabel.contains("8 days past average"))
+
+        // Expected start day (Dec 15) is Day 29 with 0 daysLate.
+        val expectedStart = lastStart.plusDays(28)
+        val expectedInsight = CycleEngine.getDailyInsight(
+            lastPeriodStartDate = lastStart,
+            averageCycleLength = 28,
+            averageLutealLength = 14,
+            targetDate = expectedStart
+        )
+        assertTrue(expectedInsight.isOverdue)
+        assertEquals(29, expectedInsight.cycleDay)
+        assertEquals(0, expectedInsight.daysLate)
+        assertFalse(expectedInsight.isFertileWindow)
+    }
 }
 

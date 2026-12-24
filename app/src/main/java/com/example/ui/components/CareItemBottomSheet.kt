@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.data.knowledge.GlossaryTerm
 import com.example.data.knowledge.PhysiologyKnowledgeBase
+import com.example.ui.theme.EnforceDarkSystemBarIcons
 
 /** Anything on the Care screen that can open the shared detail sheet. */
 sealed interface CareSheetItem {
@@ -75,6 +76,7 @@ fun CareItemBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState
     ) {
+        EnforceDarkSystemBarIcons()
         Column(
             modifier = Modifier
                 .fillMaxWidth()

@@ -466,7 +466,7 @@ fun SymptomsScreen(
                             onTermClick = onTermClick,
                             loggedToday = existingLog != null,
                             userCountInCurrentPhase = userPhaseCount,
-                            isTodaySelected = !uiState.isInspectingCustomDay,
+                            isTodaySelected = true,
                             onToggleLog = {
                                 if (existingLog != null) {
                                     onDeleteLog(existingLog.id)
@@ -523,7 +523,7 @@ fun SymptomsScreen(
                             onTermClick = onTermClick,
                             loggedToday = existingLog != null,
                             userCountInCurrentPhase = userPhaseCount,
-                            isTodaySelected = !uiState.isInspectingCustomDay,
+                            isTodaySelected = true,
                             onToggleLog = {
                                 if (existingLog != null) {
                                     onDeleteLog(existingLog.id)

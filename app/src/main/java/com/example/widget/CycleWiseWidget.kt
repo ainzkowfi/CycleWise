@@ -3,12 +3,22 @@ package com.example.widget
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
+import android.os.Build
 import androidx.annotation.FontRes
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.core.content.res.ResourcesCompat
@@ -17,8 +27,8 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.currentState
 import androidx.glance.Image
+import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
@@ -32,8 +42,7 @@ import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.updateAppWidgetState
-import androidx.glance.appwidget.updateAll
-import androidx.glance.state.PreferencesGlanceStateDefinition
+import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -46,33 +55,45 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import com.example.MainActivity
 import com.example.R
 import com.example.data.knowledge.PhysiologyKnowledgeBase
 import com.example.data.local.CycleDatabase
 import com.example.data.local.CyclePreferencesRepository
 import com.example.data.repository.CycleRepository
-import com.example.domain.engine.CycleEngine
+import com.example.data.local.DailySignalEntity
+import com.example.data.local.SymptomLogEntity
 import com.example.domain.engine.SymptomMatcher
-import com.example.domain.model.CervicalFluidType
+import com.example.domain.model.CycleConfiguration
 import com.example.domain.model.DailyInsight
 import com.example.domain.model.PhaseId
 import com.example.domain.model.SimpleDate
 import com.example.domain.model.SubPhaseId
 import com.example.domain.model.SymptomEntry
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.PI
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 private data class WidgetPalette(
     val accent: Color,
     val soft: Color,
-    val deep: Color
+    val tintEnd: Color,
+    val deep: Color,
+    val glow: Color
 )
 
 private data class WidgetQuickLogOption(
@@ -83,7 +104,6 @@ private data class WidgetQuickLogOption(
 
 private data class WidgetData(
     val insight: DailyInsight,
-    val boundaries: CycleEngine.CyclePhaseBoundaries,
     val palette: WidgetPalette,
     val options: List<WidgetQuickLogOption>,
     val selectedSymptomIds: Set<String>
@@ -96,11 +116,17 @@ private class RenderedImage(
 )
 
 private val SymptomIdKey = ActionParameters.Key<String>("cyclewise_widget_symptom_id")
-
-// Transient feedback hint shown after a quick-log tap ("Bloating logged").
 private val FeedbackMessageKey = stringPreferencesKey("feedback_message")
+private val FeedbackPositiveKey = stringPreferencesKey("feedback_kind")
 private val FeedbackAtKey = longPreferencesKey("feedback_at_ms")
-private const val FEEDBACK_HINT_MS = 4_500L
+private const val FEEDBACK_HINT_MS = 3_000L
+
+private val feedbackScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+private val clearFeedbackJobs = ConcurrentHashMap<String, Job>()
+
+private val InkPrimary = Color(0xFF231A17)
+private val InkSecondary = Color(0xFF5E4F49)
+private val CardBase = Color(0xFFFFFCF7)
 
 private val widgetQuickLogDefinitions = listOf(
     "luteal_bloating" to "Bloating",
@@ -110,10 +136,34 @@ private val widgetQuickLogDefinitions = listOf(
 )
 
 private fun paletteFor(phaseId: PhaseId): WidgetPalette = when (phaseId) {
-    PhaseId.MENSTRUAL -> WidgetPalette(Color(0xFFB85348), Color(0xFFF7E4E1), Color(0xFF6B231C))
-    PhaseId.FOLLICULAR -> WidgetPalette(Color(0xFF4E6E58), Color(0xFFE4EFE7), Color(0xFF1F3B28))
-    PhaseId.OVULATORY -> WidgetPalette(Color(0xFFC8842E), Color(0xFFFAEDD7), Color(0xFF5D3A08))
-    PhaseId.LUTEAL -> WidgetPalette(Color(0xFF7A5980), Color(0xFFF1E8F3), Color(0xFF3E2444))
+    PhaseId.MENSTRUAL -> WidgetPalette(
+        accent = Color(0xFFB85348),
+        soft = Color(0xFFF6E2DE),
+        tintEnd = Color(0xFFFBEEEC),
+        deep = Color(0xFF6E2720),
+        glow = Color(0xFFDF9389)
+    )
+    PhaseId.FOLLICULAR -> WidgetPalette(
+        accent = Color(0xFF4B6E57),
+        soft = Color(0xFFE0ECE3),
+        tintEnd = Color(0xFFEEF5F0),
+        deep = Color(0xFF213D2B),
+        glow = Color(0xFF8EB89D)
+    )
+    PhaseId.OVULATORY -> WidgetPalette(
+        accent = Color(0xFFC5802B),
+        soft = Color(0xFFF9EAD2),
+        tintEnd = Color(0xFFFDF4E5),
+        deep = Color(0xFF623D0A),
+        glow = Color(0xFFE5B572)
+    )
+    PhaseId.LUTEAL -> WidgetPalette(
+        accent = Color(0xFF76557E),
+        soft = Color(0xFFEFE4F2),
+        tintEnd = Color(0xFFF7F0F9),
+        deep = Color(0xFF412548),
+        glow = Color(0xFFB593BE)
+    )
 }
 
 private fun phaseNumber(phaseId: PhaseId): Int = when (phaseId) {
@@ -123,59 +173,55 @@ private fun phaseNumber(phaseId: PhaseId): Int = when (phaseId) {
     PhaseId.LUTEAL -> 4
 }
 
-private fun subtitleFor(subPhaseId: SubPhaseId): String = when (subPhaseId) {
-    SubPhaseId.MENSTRUAL_EARLY -> "Rest & Reset · Gentle Pace"
-    SubPhaseId.MENSTRUAL_LATE -> "Gentle Renewal · Cozy Rest"
-    SubPhaseId.FOLLICULAR_EARLY -> "Rising Clarity · Fresh Focus"
-    SubPhaseId.FOLLICULAR_LATE -> "Estradiol Momentum · Peak Energy"
-    SubPhaseId.OVULATORY_PEAK -> "Peak Glow · Connect & Shine"
-    SubPhaseId.LUTEAL_EARLY -> "Progesterone Calm · Steady Rhythm"
-    SubPhaseId.LUTEAL_LATE_PMS -> "Sensitive Window · Extra Rest"
+private fun shortSubtitleFor(insight: DailyInsight): String = when {
+    insight.onHormonalBirthControl && insight.isOverdue -> "Waiting for bleed"
+    insight.onHormonalBirthControl -> "Steady baseline"
+    insight.isOverdue && insight.daysLate > 0 -> "No period logged yet"
+    insight.isOverdue -> "Period expected today"
+    insight.subPhaseId == SubPhaseId.MENSTRUAL_EARLY -> "Rest & reset"
+    insight.subPhaseId == SubPhaseId.MENSTRUAL_LATE -> "Gentle renewal"
+    insight.subPhaseId == SubPhaseId.FOLLICULAR_EARLY -> "Rising clarity"
+    insight.subPhaseId == SubPhaseId.FOLLICULAR_LATE -> "Building energy"
+    insight.subPhaseId == SubPhaseId.OVULATORY_PEAK -> "Peak fertile glow"
+    insight.subPhaseId == SubPhaseId.LUTEAL_EARLY -> "Steady & calm"
+    else -> "Extra rest & ease"
+}
+
+private fun headlineFor(insight: DailyInsight): String = when {
+    insight.isOverdue -> "Late Luteal"
+    else -> insight.phase.name
+}
+
+private fun statusLabelFor(insight: DailyInsight): String = when {
+    insight.isOverdue && insight.daysLate > 0 ->
+        "${insight.daysLate} ${if (insight.daysLate == 1) "DAY" else "DAYS"} LATE"
+    insight.isOverdue -> "PERIOD EXPECTED"
+    else -> "DAYS ${insight.phaseDayRange.first}–${insight.phaseDayRange.last}"
+}
+
+private fun noteCopyFor(insight: DailyInsight): String = when {
+    insight.onHormonalBirthControl && insight.isOverdue ->
+        "Log the date once your next bleed begins."
+    insight.isOverdue ->
+        "Symptoms without bleeding can happen when ovulation is delayed."
+    else -> insight.headline
 }
 
 private suspend fun loadWidgetRepository(context: Context): CycleRepository {
-    val prefs = CyclePreferencesRepository(context.applicationContext)
-    val db = CycleDatabase.getInstance(context.applicationContext)
-    return CycleRepository(prefs, db.symptomLogDao(), db.dailySignalDao())
-}
-
-private suspend fun loadWidgetData(context: Context): WidgetData {
     val appContext = context.applicationContext
     val prefs = CyclePreferencesRepository(appContext)
     val db = CycleDatabase.getInstance(appContext)
-    val repository = CycleRepository(prefs, db.symptomLogDao(), db.dailySignalDao())
-    val config = prefs.configurationFlow.first()
-    val signals = db.dailySignalDao().observeAllSignals().first()
-    val logs = db.symptomLogDao().observeAllLogs().first()
+    return CycleRepository(prefs, db.symptomLogDao(), db.dailySignalDao())
+}
+
+private fun buildWidgetData(
+    config: CycleConfiguration,
+    signals: List<DailySignalEntity>,
+    logs: List<SymptomLogEntity>,
+    repository: CycleRepository
+): WidgetData {
     val today = SimpleDate.today()
-    val boundaries = CycleEngine.computeBoundaries(
-        averageCycleLength = config.averageCycleLength,
-        averageLutealLength = config.averageLutealLength,
-        typicalPeriodDuration = config.typicalPeriodDuration
-    )
-    val daysLate =
-        (config.lastPeriodStartDate.daysUntil(today) - boundaries.cycleLength -
-            config.predictionMarginDays.coerceAtLeast(2)).coerceAtLeast(0)
-    val todaySignal = signals.firstOrNull { it.dateIso == today.toIsoString() }
-    val insight = if (daysLate > 0) {
-        CycleEngine.getInsightForCycleDay(
-            cycleDay = boundaries.cycleLength,
-            boundaries = boundaries,
-            targetDate = today,
-            primaryGoal = config.primaryGoal,
-            onHormonalBirthControl = config.onHormonalBirthControl,
-            loggedBbtCelsius = todaySignal?.bbtCelsius,
-            loggedCervicalFluid = todaySignal?.cervicalFluidName?.let { name ->
-                CervicalFluidType.entries.firstOrNull { it.name == name }
-            },
-            bbtHistoryCelsius = signals
-                .filter { it.dateIso <= today.toIsoString() }
-                .mapNotNull { it.bbtCelsius }
-                .takeLast(9)
-        )
-    } else {
-        repository.calculateInsightForDate(config, today, signals)
-    }
+    val insight = repository.calculateInsightForDate(config, today, signals)
 
     val entriesById = PhysiologyKnowledgeBase.allSymptoms.associateBy { it.id }
     val options = widgetQuickLogDefinitions.mapNotNull { (symptomId, label) ->
@@ -195,24 +241,49 @@ private suspend fun loadWidgetData(context: Context): WidgetData {
 
     return WidgetData(
         insight = insight,
-        boundaries = boundaries,
         palette = paletteFor(insight.phase.id),
         options = options,
         selectedSymptomIds = selectedIds
     )
 }
 
-class CycleWiseWidget : GlanceAppWidget() {
-    // Exact: LocalSize is the launcher's actual 4x2 allocation, so the
-    // generated card bitmap keeps perfectly circular corners at any size.
-    override val sizeMode: SizeMode = SizeMode.Exact
+private suspend fun loadWidgetData(context: Context): WidgetData {
+    val appContext = context.applicationContext
+    val prefs = CyclePreferencesRepository(appContext)
+    val db = CycleDatabase.getInstance(appContext)
+    val repository = CycleRepository(prefs, db.symptomLogDao(), db.dailySignalDao())
+    val config = prefs.configurationFlow.first()
+    val signals = db.dailySignalDao().observeAllSignals().first()
+    val logs = db.symptomLogDao().observeAllLogs().first()
+    return buildWidgetData(config, signals, logs, repository)
+}
 
-    // Preferences state carries the transient quick-log feedback hint.
+class CycleWiseWidget : GlanceAppWidget() {
+    override val sizeMode: SizeMode = SizeMode.Exact
     override val stateDefinition = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val data = loadWidgetData(context)
+        val appContext = context.applicationContext
+        val prefs = CyclePreferencesRepository(appContext)
+        val db = CycleDatabase.getInstance(appContext)
+        val repository = CycleRepository(prefs, db.symptomLogDao(), db.dailySignalDao())
+        val initialData = buildWidgetData(
+            config = prefs.configurationFlow.first(),
+            signals = db.dailySignalDao().observeAllSignals().first(),
+            logs = db.symptomLogDao().observeAllLogs().first(),
+            repository = repository
+        )
+        // Observe live Room + DataStore updates so chip fills stay in sync
+        // instantaneously while the Glance session stays alive.
+        val dataFlow = combine(
+            prefs.configurationFlow,
+            db.dailySignalDao().observeAllSignals(),
+            db.symptomLogDao().observeAllLogs()
+        ) { config, signals, logs ->
+            buildWidgetData(config, signals, logs, repository)
+        }
         provideContent {
+            val data by dataFlow.collectAsState(initial = initialData)
             CycleWiseWidgetContent(data)
         }
     }
@@ -246,18 +317,31 @@ class ToggleWidgetSymptomAction : ActionCallback {
         val label = widgetQuickLogDefinitions.firstOrNull { it.first == symptomId }?.second
             ?: entry.symptom
         val message = if (logged) "$label logged" else "$label removed"
+        val stamp = System.currentTimeMillis()
+
+        // Cancel any pending clear immediately and overwrite the popup without
+        // blocking the action loop, so rapid taps update instantaneously.
+        val widgetKey = glanceId.toString()
+        clearFeedbackJobs.remove(widgetKey)?.cancel()
         updateAppWidgetState(appContext, glanceId) { prefs ->
             prefs[FeedbackMessageKey] = message
-            prefs[FeedbackAtKey] = System.currentTimeMillis()
+            prefs[FeedbackPositiveKey] = if (logged) "added" else "removed"
+            prefs[FeedbackAtKey] = stamp
         }
         CycleWiseWidget().update(appContext, glanceId)
-        // Clear the hint shortly after so the widget returns to its calm state.
-        delay(FEEDBACK_HINT_MS)
-        updateAppWidgetState(appContext, glanceId) { prefs ->
-            prefs.remove(FeedbackMessageKey)
-            prefs.remove(FeedbackAtKey)
+
+        clearFeedbackJobs[widgetKey] = feedbackScope.launch {
+            delay(FEEDBACK_HINT_MS)
+            updateAppWidgetState(appContext, glanceId) { prefs ->
+                if (prefs[FeedbackAtKey] == stamp) {
+                    prefs.remove(FeedbackMessageKey)
+                    prefs.remove(FeedbackPositiveKey)
+                    prefs.remove(FeedbackAtKey)
+                }
+            }
+            CycleWiseWidget().update(appContext, glanceId)
+            clearFeedbackJobs.remove(widgetKey)
         }
-        CycleWiseWidget().update(appContext, glanceId)
     }
 }
 
@@ -266,150 +350,177 @@ private fun CycleWiseWidgetContent(data: WidgetData) {
     val context = LocalContext.current
     val size = LocalSize.current
     val insight = data.insight
-    val boundaries = data.boundaries
     val palette = data.palette
     val density = remember(context) { context.resources.displayMetrics.density }
-    // 4x2 allocations are much shorter than the original 4x3 mock, so the
-    // whole card compacts proportionally instead of overflowing.
-    val compact = size.height.value < 210f
-    val contentPaddingDp = if (compact) 18f else 24f
-    val ringSizeDp = if (compact) 55f else 70f
-    val chipHeightDp = if (compact) 30f else 34f
-    val contentWidthDp = remember(size, compact) {
-        max(180f, size.width.value - contentPaddingDp * 2f)
+    // Keep RemoteViews IPC memory well under launcher limits on high-DPI phones.
+    val bgScale = remember(density) { density.coerceAtMost(1.75f) }
+    val uiScale = remember(density) { density.coerceAtMost(2.25f) }
+
+    val cardW = max(180f, size.width.value)
+    val cardH = max(100f, size.height.value)
+    val useTwoByTwo = cardH >= 150f
+    val isCompact = cardH < 158f
+    val padX = if (isCompact) 14f else 16f
+    val padY = if (isCompact) 10f else 12f
+    val innerW = max(140f, cardW - padX * 2f)
+    val innerH = max(78f, cardH - padY * 2f)
+
+    val chipColGap = if (useTwoByTwo) 8f else 6f
+    val chipRowGap = if (useTwoByTwo) 6f else 0f
+    val chipH = when {
+        useTwoByTwo && cardH >= 210f -> 34f
+        useTwoByTwo && cardH >= 180f -> 31f
+        useTwoByTwo -> 29f
+        cardH < 126f -> 28f
+        else -> 30f
     }
-    val progress = remember(insight.cycleDay, insight.cycleLength) {
-        (insight.cycleDay.toFloat() / insight.cycleLength.toFloat()).coerceIn(0f, 1f)
+    val chipW = if (useTwoByTwo) {
+        max(60f, (innerW - chipColGap) / 2f)
+    } else {
+        max(36f, (innerW - chipColGap * 3f) / 4f)
+    }
+    val chipsBlockH = if (useTwoByTwo) chipH * 2f + chipRowGap else chipH
+
+    val ringSize = when {
+        isCompact -> (innerH - chipsBlockH - 8f).coerceIn(44f, 58f)
+        cardH >= 210f -> 60f
+        else -> 54f
+    }
+    val ringGap = if (isCompact) 11f else 14f
+    val rightW = max(96f, innerW - ringSize - ringGap)
+
+    val availableForNote = innerH - ringSize - chipsBlockH - 16f
+    val showNote = !isCompact && availableForNote >= 34f
+    val noteMaxLines = if (availableForNote >= 52f) 2 else 1
+
+    val progress = remember(insight.cycleDay, insight.cycleLength, insight.isOverdue) {
+        if (insight.isOverdue) 1f
+        else (insight.cycleDay.toFloat() / insight.cycleLength.toFloat()).coerceIn(0f, 1f)
     }
 
-    val rootBitmap = remember(size.width.value, size.height.value, palette, compact) {
-        createRootBackgroundBitmap(
-            context = context,
-            widthDp = size.width.value,
-            heightDp = size.height.value,
+    val backgroundBitmap = remember(cardW, cardH, palette, bgScale) {
+        createBackgroundBitmap(
+            widthDp = cardW,
+            heightDp = cardH,
             palette = palette,
-            density = density,
-            compact = compact
+            scale = bgScale,
+            cornerDp = if (isCompact) 24f else 28f
         )
     }
-    val ringBitmap = remember(progress, palette, ringSizeDp) {
-        createRingBitmap(
-            context,
-            ringSizeDp,
-            progress,
-            palette,
-            density,
-            strokeDp = if (compact) 5f else 6f
-        )
-    }
-    val ringCenterBitmap = remember(insight.cycleDay, palette, ringSizeDp) {
-        createRingCenterBitmap(context, insight.cycleDay, palette, density, ringSizeDp)
-    }
-    val badgeBitmap = remember(phaseNumber(insight.phase.id), palette, compact) {
-        createBadgeBitmap(
-            context,
-            "Phase ${phaseNumber(insight.phase.id)}",
-            palette,
-            density,
-            heightDp = if (compact) 20f else 24f
-        )
-    }
-    val daysRange = "Days ${insight.phaseDayRange.first}–${insight.phaseDayRange.last}"
-    val daysRangeImage = remember(daysRange, palette, compact) {
-        createTextImage(
+
+    val ringBitmap = remember(ringSize, progress, palette, uiScale, insight.cycleDay, insight.isOverdue) {
+        createCycleRingBitmap(
             context = context,
-            text = daysRange,
-            fontRes = R.font.inter,
-            sizeSp = if (compact) 10f else 11f,
-            color = Color(0xFF6B5D57),
-            bold = false,
-            renderScale = density,
-            tabular = true
-        )
-    }
-    val headline = currentPhaseHeadline(data)
-    val rightColumnWidthDp = remember(contentWidthDp, ringSizeDp) {
-        max(120f, contentWidthDp - ringSizeDp - if (compact) 12f else 16f)
-    }
-    val headlineImage = remember(headline, palette, rightColumnWidthDp, compact) {
-        createTextImage(
-            context = context,
-            text = headline,
-            fontRes = R.font.newsreader,
-            sizeSp = if (compact) 18f else 21f,
-            color = Color(0xFF2A211E),
-            bold = true,
-            letterSpacingEm = -0.02f,
-            renderScale = density,
-            tabular = true,
-            maxWidthDp = rightColumnWidthDp - 8f
-        )
-    }
-    val subtitleImage = remember(insight.subPhaseId, palette, compact) {
-        createTextImage(
-            context = context,
-            text = subtitleFor(insight.subPhaseId),
-            fontRes = R.font.inter,
-            sizeSp = if (compact) 10f else 11f,
-            color = Color(0xFF6B5D57),
-            bold = false,
-            renderScale = density
-        )
-    }
-    val noteBitmap = remember(contentWidthDp, insight.headline, palette, compact) {
-        createDailyNoteBitmap(
-            context = context,
-            widthDp = contentWidthDp,
-            body = insight.headline,
+            sizeDp = ringSize,
+            progress = progress,
+            cycleDay = insight.cycleDay,
+            isOverdue = insight.isOverdue,
             palette = palette,
-            density = density,
-            compact = compact
+            scale = uiScale
         )
     }
-    val logLabelImage = remember(palette, compact) {
+
+    val statusText = statusLabelFor(insight)
+    val statusImage = remember(statusText, rightW, isCompact, palette, uiScale) {
         createTextImage(
             context = context,
-            text = "LOG",
+            text = statusText,
             fontRes = R.font.inter,
-            sizeSp = if (compact) 9f else 10f,
-            color = Color(0xFF6B5D57),
+            sizeSp = if (isCompact) 10f else 10.8f,
+            color = palette.accent,
             bold = true,
             letterSpacingEm = 0.06f,
-            renderScale = density
+            scale = uiScale,
+            tabular = true,
+            maxWidthDp = rightW
         )
     }
-    val chipsWidthDp = remember(contentWidthDp, logLabelImage.widthDp) {
-        max(0f, contentWidthDp - logLabelImage.widthDp - 8f)
-    }
-    val chipWidthDp = remember(chipsWidthDp) {
-        max(36f, (chipsWidthDp - 18f) / 4f)
-    }
-    val feedbackPrefs = currentState<Preferences>()
-    val feedbackMessage = feedbackPrefs[FeedbackMessageKey]
-    val feedbackAt = feedbackPrefs[FeedbackAtKey] ?: 0L
-    val showFeedback = !feedbackMessage.isNullOrBlank() &&
-        (System.currentTimeMillis() - feedbackAt) in 0 until FEEDBACK_HINT_MS
-    val hintBitmap = remember(feedbackMessage, palette) {
-        createHintBitmap(
+
+    val headlineText = headlineFor(insight)
+    val headlineImage = remember(headlineText, rightW, isCompact, uiScale) {
+        createTextImage(
             context = context,
-            text = feedbackMessage.orEmpty(),
-            positive = feedbackMessage?.endsWith("logged") == true,
-            palette = palette,
-            density = density
+            text = headlineText,
+            fontRes = R.font.newsreader,
+            sizeSp = if (isCompact) 21f else 25.5f,
+            color = InkPrimary,
+            bold = true,
+            letterSpacingEm = -0.02f,
+            scale = uiScale,
+            tabular = true,
+            maxWidthDp = rightW
         )
     }
-    val chipBitmaps = remember(chipWidthDp, chipHeightDp, data.selectedSymptomIds, palette) {
+
+    val subtitleText = shortSubtitleFor(insight)
+    val subtitleImage = remember(subtitleText, rightW, isCompact, uiScale) {
+        createTextImage(
+            context = context,
+            text = subtitleText,
+            fontRes = R.font.inter,
+            sizeSp = if (isCompact) 11.5f else 13f,
+            color = InkSecondary,
+            bold = false,
+            scale = uiScale,
+            maxWidthDp = rightW
+        )
+    }
+
+    val noteText = noteCopyFor(insight)
+    val noteImage = remember(showNote, innerW, noteText, noteMaxLines, palette, uiScale) {
+        if (!showNote) null
+        else createNoteStripBitmap(
+            context = context,
+            widthDp = innerW,
+            text = noteText,
+            maxLines = noteMaxLines,
+            palette = palette,
+            scale = uiScale
+        )
+    }
+
+    val sharedChipTextSp = remember(chipW, chipH, uiScale) {
+        computeSharedChipTextSp(
+            context = context,
+            labels = data.options.map { it.label },
+            chipWidthDp = chipW,
+            chipHeightDp = chipH,
+            scale = uiScale
+        )
+    }
+    val selectedIdsKey = remember(data.selectedSymptomIds) {
+        data.selectedSymptomIds.sorted().joinToString(",")
+    }
+    val chipBitmaps = remember(chipW, chipH, sharedChipTextSp, selectedIdsKey, palette, uiScale) {
         data.options.associate { option ->
             option.symptomId to createChipBitmap(
                 context = context,
                 label = option.label,
-                widthDp = chipWidthDp,
-                heightDp = chipHeightDp,
+                widthDp = chipW,
+                heightDp = chipH,
                 selected = option.symptomId in data.selectedSymptomIds,
+                textSizeSp = sharedChipTextSp,
                 palette = palette,
-                density = density
+                scale = uiScale
             )
         }
+    }
+
+    val feedbackPrefs = currentState<Preferences>()
+    val feedbackMessage = feedbackPrefs[FeedbackMessageKey]
+    val feedbackKind = feedbackPrefs[FeedbackPositiveKey]
+    val feedbackAt = feedbackPrefs[FeedbackAtKey] ?: 0L
+    val showFeedback = !feedbackMessage.isNullOrBlank() &&
+        (System.currentTimeMillis() - feedbackAt) in 0 until FEEDBACK_HINT_MS
+    val hintImage = remember(feedbackMessage, feedbackKind, palette, uiScale) {
+        if (feedbackMessage.isNullOrBlank()) null
+        else createHintBitmap(
+            context = context,
+            text = feedbackMessage,
+            positive = feedbackKind != "removed",
+            palette = palette,
+            scale = uiScale
+        )
     }
 
     Box(
@@ -419,7 +530,7 @@ private fun CycleWiseWidgetContent(data: WidgetData) {
         contentAlignment = Alignment.TopStart
     ) {
         Image(
-            provider = androidx.glance.ImageProvider(rootBitmap),
+            provider = ImageProvider(backgroundBitmap),
             contentDescription = null,
             modifier = GlanceModifier.fillMaxSize(),
             contentScale = ContentScale.FillBounds
@@ -428,69 +539,47 @@ private fun CycleWiseWidgetContent(data: WidgetData) {
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .padding(contentPaddingDp.dp)
+                .padding(horizontal = padX.dp, vertical = padY.dp)
         ) {
             Row(
                 modifier = GlanceModifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = GlanceModifier.size(ringSizeDp.dp),
-                    contentAlignment = Alignment.Center
-                ) {
+                Image(
+                    provider = ImageProvider(ringBitmap),
+                    contentDescription = "Day ${insight.cycleDay} of ${insight.cycleLength}",
+                    modifier = GlanceModifier.size(ringSize.dp),
+                    contentScale = ContentScale.Fit
+                )
+
+                Spacer(modifier = GlanceModifier.width(ringGap.dp))
+
+                Column(modifier = GlanceModifier.width(rightW.dp)) {
                     Image(
-                        provider = androidx.glance.ImageProvider(ringBitmap),
-                        contentDescription = "Day ${insight.cycleDay} of ${insight.cycleLength}",
-                        modifier = GlanceModifier.size(ringSizeDp.dp),
+                        provider = ImageProvider(statusImage.bitmap),
+                        contentDescription = statusText,
+                        modifier = GlanceModifier
+                            .width(statusImage.widthDp.dp)
+                            .height(statusImage.heightDp.dp),
                         contentScale = ContentScale.Fit
                     )
+
+                    Spacer(modifier = GlanceModifier.height(if (isCompact) 1.dp else 2.dp))
+
                     Image(
-                        provider = androidx.glance.ImageProvider(ringCenterBitmap),
-                        contentDescription = null,
-                        modifier = GlanceModifier.size(ringSizeDp.dp),
-                        contentScale = ContentScale.Fit
-                    )
-                }
-
-                Spacer(modifier = GlanceModifier.width(if (compact) 12.dp else 16.dp))
-
-                Column(modifier = GlanceModifier.defaultWeight()) {
-                    Row(
-                        modifier = GlanceModifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Image(
-                            provider = androidx.glance.ImageProvider(badgeBitmap.bitmap),
-                            contentDescription = "Phase ${phaseNumber(insight.phase.id)}",
-                            modifier = GlanceModifier
-                                .width(badgeBitmap.widthDp.dp)
-                                .height(badgeBitmap.heightDp.dp),
-                            contentScale = ContentScale.Fit
-                        )
-                        Spacer(modifier = GlanceModifier.defaultWeight())
-                        Image(
-                            provider = androidx.glance.ImageProvider(daysRangeImage.bitmap),
-                            contentDescription = "Days $daysRange",
-                            modifier = GlanceModifier
-                                .width(daysRangeImage.widthDp.dp)
-                                .height(daysRangeImage.heightDp.dp),
-                            contentScale = ContentScale.Fit
-                        )
-                    }
-
-                    Spacer(modifier = GlanceModifier.height(if (compact) 5.dp else 8.dp))
-                    Image(
-                        provider = androidx.glance.ImageProvider(headlineImage.bitmap),
-                        contentDescription = headline,
+                        provider = ImageProvider(headlineImage.bitmap),
+                        contentDescription = headlineText,
                         modifier = GlanceModifier
                             .width(headlineImage.widthDp.dp)
                             .height(headlineImage.heightDp.dp),
                         contentScale = ContentScale.Fit
                     )
-                    Spacer(modifier = GlanceModifier.height(if (compact) 2.dp else 4.dp))
+
+                    Spacer(modifier = GlanceModifier.height(1.dp))
+
                     Image(
-                        provider = androidx.glance.ImageProvider(subtitleImage.bitmap),
-                        contentDescription = subtitleFor(insight.subPhaseId),
+                        provider = ImageProvider(subtitleImage.bitmap),
+                        contentDescription = subtitleText,
                         modifier = GlanceModifier
                             .width(subtitleImage.widthDp.dp)
                             .height(subtitleImage.heightDp.dp),
@@ -499,81 +588,77 @@ private fun CycleWiseWidgetContent(data: WidgetData) {
                 }
             }
 
-            Spacer(modifier = GlanceModifier.height(if (compact) 8.dp else 14.dp))
-            // On taller launcher allocations, split the spare height between
-            // the sections instead of leaving a void under the chips.
-            Spacer(modifier = GlanceModifier.defaultWeight())
-            Image(
-                provider = androidx.glance.ImageProvider(noteBitmap.bitmap),
-                contentDescription = "Daily note: ${insight.headline}",
-                modifier = GlanceModifier
-                    .fillMaxWidth()
-                    .height(noteBitmap.heightDp.dp),
-                contentScale = ContentScale.FillBounds
-            )
+            if (noteImage != null) {
+                Spacer(modifier = GlanceModifier.defaultWeight())
+                Image(
+                    provider = ImageProvider(noteImage.bitmap),
+                    contentDescription = noteText,
+                    modifier = GlanceModifier
+                        .width(noteImage.widthDp.dp)
+                        .height(noteImage.heightDp.dp),
+                    contentScale = ContentScale.Fit
+                )
+            }
 
-            Spacer(modifier = GlanceModifier.height(if (compact) 8.dp else 12.dp))
             Spacer(modifier = GlanceModifier.defaultWeight())
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = GlanceModifier.height(chipHeightDp.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        provider = androidx.glance.ImageProvider(logLabelImage.bitmap),
-                        contentDescription = "Log",
-                        modifier = GlanceModifier
-                            .width(logLabelImage.widthDp.dp)
-                            .height(logLabelImage.heightDp.dp),
-                        contentScale = ContentScale.Fit
-                    )
-                }
-                Spacer(modifier = GlanceModifier.width(8.dp))
-                data.options.forEachIndexed { index, option ->
-                    val bitmap = chipBitmaps[option.symptomId]
-                    Box(
-                        modifier = GlanceModifier
-                            .defaultWeight()
-                            .height(chipHeightDp.dp)
-                            .clickable(
-                                actionRunCallback<ToggleWidgetSymptomAction>(
-                                    actionParametersOf(SymptomIdKey to option.symptomId)
-                                )
-                            ),
-                        contentAlignment = Alignment.Center
+
+            val rows = if (useTwoByTwo) data.options.chunked(2) else listOf(data.options)
+            Column(modifier = GlanceModifier.fillMaxWidth()) {
+                rows.forEachIndexed { rowIndex, rowOptions ->
+                    Row(
+                        modifier = GlanceModifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (bitmap != null) {
-                            Image(
-                                provider = androidx.glance.ImageProvider(bitmap),
-                                contentDescription = option.label,
-                                modifier = GlanceModifier.fillMaxSize(),
-                                contentScale = ContentScale.FillBounds
-                            )
+                        rowOptions.forEachIndexed { index, option ->
+                            val bitmap = chipBitmaps[option.symptomId]
+                            val isSelected = option.symptomId in data.selectedSymptomIds
+                            Box(
+                                modifier = GlanceModifier
+                                    .defaultWeight()
+                                    .height(chipH.dp)
+                                    .clickable(
+                                        actionRunCallback<ToggleWidgetSymptomAction>(
+                                            actionParametersOf(SymptomIdKey to option.symptomId)
+                                        )
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (bitmap != null) {
+                                    Image(
+                                        provider = ImageProvider(bitmap),
+                                        contentDescription = if (isSelected) "${option.label}, logged" else "Log ${option.label}",
+                                        modifier = GlanceModifier
+                                            .width(chipW.dp)
+                                            .height(chipH.dp),
+                                        contentScale = ContentScale.Fit
+                                    )
+                                }
+                            }
+                            if (index != rowOptions.lastIndex) {
+                                Spacer(modifier = GlanceModifier.width(chipColGap.dp))
+                            }
                         }
                     }
-                    if (index != data.options.lastIndex) {
-                        Spacer(modifier = GlanceModifier.width(6.dp))
+                    if (rowIndex != rows.lastIndex) {
+                        Spacer(modifier = GlanceModifier.height(chipRowGap.dp))
                     }
                 }
             }
         }
 
-        if (showFeedback && feedbackMessage != null) {
+        if (showFeedback && hintImage != null) {
             Box(
                 modifier = GlanceModifier
                     .fillMaxSize()
-                    .padding(bottom = (contentPaddingDp + chipHeightDp + 10f).dp),
+                    .padding(bottom = (padY + chipsBlockH + 8f).dp),
                 contentAlignment = Alignment.BottomCenter
             ) {
                 Image(
-                    provider = androidx.glance.ImageProvider(hintBitmap.bitmap),
+                    provider = ImageProvider(hintImage.bitmap),
                     contentDescription = feedbackMessage,
                     modifier = GlanceModifier
-                        .width(hintBitmap.widthDp.dp)
-                        .height(hintBitmap.heightDp.dp),
+                        .width(hintImage.widthDp.dp)
+                        .height(hintImage.heightDp.dp),
                     contentScale = ContentScale.Fit
                 )
             }
@@ -581,16 +666,232 @@ private fun CycleWiseWidgetContent(data: WidgetData) {
     }
 }
 
-private fun currentPhaseHeadline(data: WidgetData): String {
-    // The headline states the phase you are currently in.
-    return data.insight.phase.name
-}
-
-private fun dpToPx(dp: Float, scale: Float): Float = dp * scale
+private fun dp(value: Float, scale: Float): Float = value * scale
 
 private fun typefaceFor(context: Context, @FontRes fontRes: Int, bold: Boolean): Typeface {
     val base = ResourcesCompat.getFont(context, fontRes) ?: Typeface.DEFAULT
     return if (bold) Typeface.create(base, Typeface.BOLD) else base
+}
+
+private fun createBackgroundBitmap(
+    widthDp: Float,
+    heightDp: Float,
+    palette: WidgetPalette,
+    scale: Float,
+    cornerDp: Float
+): Bitmap {
+    val w = max(1, (widthDp * scale).roundToInt())
+    val h = max(1, (heightDp * scale).roundToInt())
+    val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val radius = dp(cornerDp, scale)
+    val rect = RectF(0f, 0f, w.toFloat(), h.toFloat())
+
+    val clip = Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) }
+    canvas.save()
+    canvas.clipPath(clip)
+
+    val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = LinearGradient(
+            0f, 0f, w.toFloat(), h.toFloat(),
+            CardBase.toArgb(),
+            palette.tintEnd.toArgb(),
+            Shader.TileMode.CLAMP
+        )
+    }
+    canvas.drawRect(rect, bgPaint)
+
+    val glowRadius = max(w, h) * 0.65f
+    val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = RadialGradient(
+            w * 0.92f, h * 0.08f, glowRadius,
+            palette.glow.copy(alpha = 0.24f).toArgb(),
+            Color.Transparent.toArgb(),
+            Shader.TileMode.CLAMP
+        )
+    }
+    canvas.drawCircle(w * 0.92f, h * 0.08f, glowRadius, glowPaint)
+
+    val ringGlowRadius = min(w, h) * 0.55f
+    val ringGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = RadialGradient(
+            w * 0.16f, h * 0.36f, ringGlowRadius,
+            palette.soft.copy(alpha = 0.52f).toArgb(),
+            Color.Transparent.toArgb(),
+            Shader.TileMode.CLAMP
+        )
+    }
+    canvas.drawCircle(w * 0.16f, h * 0.36f, ringGlowRadius, ringGlowPaint)
+
+    canvas.restore()
+
+    val borderWidth = dp(1f, scale)
+    val borderInset = borderWidth / 2f
+    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = borderWidth
+        color = lerp(Color.White, palette.accent, 0.24f).copy(alpha = 0.72f).toArgb()
+    }
+    canvas.drawRoundRect(
+        RectF(borderInset, borderInset, w - borderInset, h - borderInset),
+        radius - borderInset,
+        radius - borderInset,
+        borderPaint
+    )
+    return bitmap
+}
+
+private fun createCycleRingBitmap(
+    context: Context,
+    sizeDp: Float,
+    progress: Float,
+    cycleDay: Int,
+    isOverdue: Boolean,
+    palette: WidgetPalette,
+    scale: Float
+): Bitmap {
+    val sizePx = max(1, (sizeDp * scale).roundToInt())
+    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val strokePx = dp(if (sizeDp < 52f) 4.4f else 5.2f, scale)
+    val inset = strokePx / 2f + dp(1.5f, scale)
+    val rect = RectF(inset, inset, sizePx - inset, sizePx - inset)
+
+    val innerFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.White.copy(alpha = 0.82f).toArgb()
+    }
+    canvas.drawCircle(sizePx / 2f, sizePx / 2f, (sizePx / 2f) - inset - strokePx * 0.35f, innerFill)
+
+    val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = strokePx
+        color = palette.accent.copy(alpha = 0.16f).toArgb()
+    }
+    canvas.drawArc(rect, 0f, 360f, false, trackPaint)
+
+    val clamped = progress.coerceIn(0f, 1f)
+    if (clamped > 0f) {
+        val sweep = 360f * clamped
+        val progressPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = strokePx
+            strokeCap = Paint.Cap.ROUND
+            color = palette.accent.toArgb()
+        }
+        canvas.drawArc(rect, -90f, sweep, false, progressPaint)
+
+        if (!isOverdue && clamped < 0.99f) {
+            val angleRad = (-90.0 + sweep) * PI / 180.0
+            val ringRadius = rect.width() / 2f
+            val cx = rect.centerX() + (ringRadius * cos(angleRad)).toFloat()
+            val cy = rect.centerY() + (ringRadius * sin(angleRad)).toFloat()
+            val outerDot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.White.toArgb()
+                style = Paint.Style.FILL
+            }
+            val innerDot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = palette.accent.toArgb()
+                style = Paint.Style.FILL
+            }
+            canvas.drawCircle(cx, cy, strokePx * 0.62f, outerDot)
+            canvas.drawCircle(cx, cy, strokePx * 0.38f, innerDot)
+        }
+    }
+
+    val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = typefaceFor(context, R.font.inter, bold = true)
+        textSize = dp(max(8f, sizeDp * 0.145f), scale)
+        color = InkSecondary.toArgb()
+        textAlign = Paint.Align.CENTER
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            letterSpacing = 0.08f
+        }
+    }
+
+    val numText = cycleDay.toString()
+    val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = typefaceFor(context, R.font.newsreader, bold = true)
+        textSize = dp(sizeDp * if (numText.length >= 3) 0.30f else 0.37f, scale)
+        color = InkPrimary.toArgb()
+        textAlign = Paint.Align.CENTER
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            fontFeatureSettings = "tnum"
+        }
+    }
+
+    val labelBounds = Rect()
+    labelPaint.getTextBounds("DAY", 0, 3, labelBounds)
+    val numBounds = Rect()
+    numPaint.getTextBounds(numText, 0, numText.length, numBounds)
+
+    val blockGap = dp(if (sizeDp < 52f) 2.5f else 3.5f, scale)
+    val totalBlockH = labelBounds.height() + blockGap + numBounds.height()
+    val topY = (sizePx - totalBlockH) / 2f
+
+    canvas.drawText("DAY", sizePx / 2f, topY - labelBounds.top, labelPaint)
+    canvas.drawText(
+        numText,
+        sizePx / 2f,
+        topY + labelBounds.height() + blockGap - numBounds.top,
+        numPaint
+    )
+
+    return bitmap
+}
+
+private fun createPhasePillBitmap(
+    context: Context,
+    text: String,
+    palette: WidgetPalette,
+    scale: Float,
+    heightDp: Float
+): RenderedImage {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = typefaceFor(context, R.font.inter, bold = true)
+        textSize = dp(if (heightDp >= 23f) 11.2f else 10f, scale)
+        color = palette.deep.toArgb()
+        textAlign = Paint.Align.LEFT
+    }
+    val textW = paint.measureText(text)
+    val padX = heightDp * 0.42f
+    val dotD = heightDp * 0.27f
+    val dotGap = 5f
+    val widthDp = padX + dotD + dotGap + textW / scale + padX
+    val w = max(1, (widthDp * scale).roundToInt())
+    val h = max(1, (heightDp * scale).roundToInt())
+    val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+
+    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = palette.soft.toArgb()
+        style = Paint.Style.FILL
+    }
+    canvas.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), h / 2f, h / 2f, fillPaint)
+
+    val borderPx = dp(0.85f, scale)
+    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = borderPx
+        color = palette.accent.copy(alpha = 0.28f).toArgb()
+    }
+    canvas.drawRoundRect(
+        RectF(borderPx / 2f, borderPx / 2f, w - borderPx / 2f, h - borderPx / 2f),
+        h / 2f,
+        h / 2f,
+        borderPaint
+    )
+
+    val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = palette.accent.toArgb()
+        style = Paint.Style.FILL
+    }
+    canvas.drawCircle(dp(padX + dotD / 2f, scale), h / 2f, dp(dotD / 2f, scale), dotPaint)
+
+    val metrics = paint.fontMetrics
+    val baseline = h / 2f - (metrics.ascent + metrics.descent) / 2f
+    canvas.drawText(text, dp(padX + dotD + dotGap, scale), baseline, paint)
+    return RenderedImage(bitmap, widthDp, heightDp)
 }
 
 private fun createTextImage(
@@ -599,385 +900,202 @@ private fun createTextImage(
     @FontRes fontRes: Int,
     sizeSp: Float,
     color: Color,
-    bold: Boolean = false,
+    bold: Boolean,
     letterSpacingEm: Float = 0f,
-    renderScale: Float,
+    scale: Float,
     tabular: Boolean = false,
     maxWidthDp: Float? = null
 ): RenderedImage {
-    val scaledDensity = context.resources.displayMetrics.scaledDensity
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = typefaceFor(context, fontRes, bold)
-        // sp -> px, then supersampled by renderScale / density for crisp bitmaps.
-        textSize = sizeSp * (scaledDensity / context.resources.displayMetrics.density) * renderScale
+        textSize = dp(sizeSp, scale)
         this.color = color.toArgb()
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+        textAlign = Paint.Align.LEFT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             letterSpacing = letterSpacingEm
             if (tabular) fontFeatureSettings = "tnum"
         }
-        textAlign = Paint.Align.LEFT
     }
 
+    val padPx = dp(1f, scale)
     if (maxWidthDp != null) {
-        val maxWidthPx = maxWidthDp * renderScale
-        var measured = paint.measureText(text)
+        val targetPx = max(12f, maxWidthDp * scale - padPx * 2f)
         var guard = 0
-        while (measured > maxWidthPx && paint.textSize > 10f * renderScale && guard < 24) {
+        while (paint.measureText(text) > targetPx && paint.textSize > dp(9f, scale) && guard < 26) {
             paint.textSize *= 0.94f
-            measured = paint.measureText(text)
             guard++
         }
     }
 
-    val textWidthPx = paint.measureText(text)
+    val renderedText = if (maxWidthDp != null) {
+        ellipsizeSingleLine(paint, text, max(12f, maxWidthDp * scale - padPx * 2f))
+    } else {
+        text
+    }
+    val textW = paint.measureText(renderedText)
     val metrics = paint.fontMetrics
-    val padPx = dpToPx(2f, renderScale)
-    val widthPx = max(1, ceil(textWidthPx + padPx * 2f).roundToInt())
-    val heightPx = max(1, ceil(metrics.descent - metrics.ascent + padPx * 2f).roundToInt())
-    val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+    val w = max(1, ceil(textW + padPx * 2f).roundToInt())
+    val h = max(1, ceil(metrics.descent - metrics.ascent + padPx * 2f).roundToInt())
+    val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
-    canvas.drawText(text, padPx, padPx - metrics.ascent, paint)
-    return RenderedImage(
-        bitmap = bitmap,
-        widthDp = widthPx / renderScale,
-        heightDp = heightPx / renderScale
-    )
+    canvas.drawText(renderedText, padPx, padPx - metrics.ascent, paint)
+    return RenderedImage(bitmap, w / scale, h / scale)
 }
 
-private fun createRootBackgroundBitmap(
+private fun ellipsizeSingleLine(paint: Paint, text: String, maxWidthPx: Float): String {
+    if (paint.measureText(text) <= maxWidthPx) return text
+    val ellipsis = "…"
+    var end = text.length
+    while (end > 1 && paint.measureText(text.substring(0, end) + ellipsis) > maxWidthPx) {
+        end--
+    }
+    return text.substring(0, end).trimEnd() + ellipsis
+}
+
+private fun wrapLinesClamped(
+    paint: Paint,
+    text: String,
+    maxWidthPx: Float,
+    maxLines: Int
+): List<String> {
+    val words = text.split(' ').filter { it.isNotBlank() }
+    if (words.isEmpty()) return listOf("")
+    val lines = mutableListOf<String>()
+    var current = ""
+    var idx = 0
+    while (idx < words.size) {
+        val word = words[idx]
+        val candidate = if (current.isEmpty()) word else "$current $word"
+        if (paint.measureText(candidate) <= maxWidthPx || current.isEmpty()) {
+            current = candidate
+            idx++
+        } else {
+            lines += current
+            if (lines.size == maxLines) {
+                val remainder = words.subList(idx, words.size).joinToString(" ")
+                lines[lines.lastIndex] = ellipsizeSingleLine(paint, "${lines.last()} $remainder", maxWidthPx)
+                return lines
+            }
+            current = word
+            idx++
+        }
+    }
+    if (current.isNotEmpty()) lines += ellipsizeSingleLine(paint, current, maxWidthPx)
+    return lines.take(maxLines)
+}
+
+private fun createNoteStripBitmap(
     context: Context,
     widthDp: Float,
-    heightDp: Float,
+    text: String,
+    maxLines: Int,
     palette: WidgetPalette,
-    density: Float,
-    compact: Boolean = false
-): Bitmap {
-    val scale = density
-    val widthPx = max(1, (widthDp * scale).roundToInt())
-    val heightPx = max(1, (heightDp * scale).roundToInt())
-    val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+    scale: Float
+): RenderedImage {
+    val padLeftDp = 14f
+    val padRightDp = 12f
+    val padVDp = if (maxLines == 1) 8f else 9f
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = typefaceFor(context, R.font.inter, bold = false)
+        textSize = dp(12.8f, scale)
+        color = InkPrimary.copy(alpha = 0.92f).toArgb()
+    }
+    val maxTextPx = max(24f, (widthDp - padLeftDp - padRightDp) * scale)
+    val lines = wrapLinesClamped(paint, text, maxTextPx, maxLines)
+    val lineHDp = 16.5f
+    val heightDp = padVDp * 2f + lines.size * lineHDp
+    val w = max(1, (widthDp * scale).roundToInt())
+    val h = max(1, (heightDp * scale).roundToInt())
+    val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
-    val inset = dpToPx(if (compact) 4f else 6f, scale)
-    val radius = dpToPx(if (compact) 24f else 30f, scale)
-    val rect = RectF(inset, inset, widthPx - inset, heightPx - inset)
 
-    val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.argb(28, 74, 52, 48)
-        style = Paint.Style.FILL
-        setShadowLayer(
-            dpToPx(10f, scale),
-            dpToPx(0f, scale),
-            dpToPx(3f, scale),
-            android.graphics.Color.argb(28, 74, 52, 48)
-        )
-    }
-    canvas.drawRoundRect(rect, radius, radius, shadowPaint)
-
-    // Phase-tinted frosted card: alabaster warmed toward the current phase's
-    // soft tint, so the whole widget carries the app's phase theme.
-    val themedFill = androidx.compose.ui.graphics.lerp(
-        Color(0xFFFFFDF9),
-        palette.soft,
-        0.38f
-    ).copy(alpha = 0.82f)
+    val radius = dp(14f, scale)
+    val fillColor = lerp(Color.White, palette.soft, 0.35f)
     val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = themedFill.toArgb()
+        color = fillColor.copy(alpha = 0.85f).toArgb()
         style = Paint.Style.FILL
     }
-    canvas.drawRoundRect(rect, radius, radius, fillPaint)
+    canvas.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), radius, radius, fillPaint)
 
-    canvas.save()
-    val clip = Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) }
-    canvas.clipPath(clip)
-
-    val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = palette.accent.toArgb()
-        alpha = (0.14f * 255f).roundToInt()
-        style = Paint.Style.STROKE
-        strokeWidth = dpToPx(1.5f, scale)
-        strokeCap = Paint.Cap.ROUND
-    }
-    val arcRegionHeightPx = min(heightPx.toFloat(), dpToPx(if (compact) 92f else 118f, scale))
-    val arcOne = Path().apply {
-        moveTo(widthPx * 0.80f, -dpToPx(8f, scale))
-        cubicTo(
-            widthPx * 0.74f, arcRegionHeightPx * 0.35f,
-            widthPx * 0.65f, arcRegionHeightPx * 0.62f,
-            widthPx * 0.55f, arcRegionHeightPx * 0.92f
-        )
-    }
-    val arcTwo = Path().apply {
-        moveTo(widthPx * 0.91f, -dpToPx(6f, scale))
-        cubicTo(
-            widthPx * 0.84f, arcRegionHeightPx * 0.40f,
-            widthPx * 0.72f, arcRegionHeightPx * 0.68f,
-            widthPx * 0.60f, arcRegionHeightPx * 0.98f
-        )
-    }
-    canvas.drawPath(arcOne, arcPaint)
-    canvas.drawPath(arcTwo, arcPaint)
-
-    val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = palette.accent.toArgb()
-        alpha = (0.22f * 255f).roundToInt()
-        style = Paint.Style.FILL
-    }
-    canvas.drawCircle(widthPx * 0.815f, dpToPx(10f, scale), dpToPx(2.5f, scale), dotPaint)
-    canvas.drawCircle(widthPx * 0.925f, dpToPx(8f, scale), dpToPx(2.5f, scale), dotPaint)
-    canvas.restore()
-
+    val borderPx = dp(0.85f, scale)
     val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        // White edge warmed toward the phase accent so the rim also themes.
-        color = androidx.compose.ui.graphics.lerp(Color.White, palette.accent, 0.18f)
-            .copy(alpha = 0.55f)
-            .toArgb()
+        color = palette.accent.copy(alpha = 0.18f).toArgb()
         style = Paint.Style.STROKE
-        strokeWidth = dpToPx(1f, scale)
+        strokeWidth = borderPx
     }
-    val borderInset = inset + dpToPx(0.5f, scale)
     canvas.drawRoundRect(
-        RectF(borderInset, borderInset, widthPx - borderInset, heightPx - borderInset),
+        RectF(borderPx / 2f, borderPx / 2f, w - borderPx / 2f, h - borderPx / 2f),
         radius,
         radius,
         borderPaint
     )
-    return bitmap
-}
 
-private fun createRingBitmap(
-    context: Context,
-    sizeDp: Float,
-    progress: Float,
-    palette: WidgetPalette,
-    density: Float,
-    strokeDp: Float = 6f
-): Bitmap {
-    val scale = density
-    val sizePx = max(1, (sizeDp * scale).roundToInt())
-    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bitmap)
-    val strokeWidth = dpToPx(strokeDp, scale)
-    val inset = strokeWidth / 2f
-    val rect = RectF(inset, inset, sizePx - inset, sizePx - inset)
-    val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = palette.soft.toArgb()
-        style = Paint.Style.STROKE
-        this.strokeWidth = strokeWidth
-    }
-    canvas.drawArc(rect, 0f, 360f, false, trackPaint)
-    if (progress > 0f) {
-        val progressPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.accent.toArgb()
-            style = Paint.Style.STROKE
-            this.strokeWidth = strokeWidth
-            strokeCap = Paint.Cap.ROUND
-        }
-        canvas.drawArc(rect, -90f, 360f * progress.coerceIn(0f, 1f), false, progressPaint)
-    }
-    return bitmap
-}
-
-private fun createRingCenterBitmap(
-    context: Context,
-    cycleDay: Int,
-    palette: WidgetPalette,
-    density: Float,
-    sizeDp: Float = 70f
-): Bitmap {
-    val scale = density
-    val sizePx = max(1, (sizeDp * scale).roundToInt())
-    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bitmap)
-    val scaledDensity = context.resources.displayMetrics.scaledDensity
-    val densityFactor = scaledDensity / context.resources.displayMetrics.density
-    val labelSizeSp = max(7.5f, sizeDp * 0.13f)
-    val numberSizeSp = sizeDp * 0.34f
-
-    val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = typefaceFor(context, R.font.inter, bold = true)
-        textSize = labelSizeSp * densityFactor * scale
-        color = Color(0xFF6B5D57).toArgb()
-        textAlign = Paint.Align.CENTER
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
-            letterSpacing = 0.06f
-        }
-    }
-    // Optically center DAY + number as one block inside the ring.
-    canvas.drawText("DAY", sizePx / 2f, dpToPx(sizeDp * 0.34f, scale), labelPaint)
-
-    val numberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = typefaceFor(context, R.font.newsreader, bold = true)
-        textSize = numberSizeSp * densityFactor * scale
-        color = Color(0xFF2A211E).toArgb()
-        textAlign = Paint.Align.CENTER
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
-            fontFeatureSettings = "tnum"
-        }
-    }
-    canvas.drawText(cycleDay.toString(), sizePx / 2f, dpToPx(sizeDp * 0.66f, scale), numberPaint)
-    return bitmap
-}
-
-private fun createBadgeBitmap(
-    context: Context,
-    text: String,
-    palette: WidgetPalette,
-    density: Float,
-    heightDp: Float = 24f
-): RenderedImage {
-    val scale = density
-    val scaledDensity = context.resources.displayMetrics.scaledDensity
-    val densityFactor = scaledDensity / context.resources.displayMetrics.density
-    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = typefaceFor(context, R.font.inter, bold = true)
-        textSize = (if (heightDp >= 24f) 10f else 9f) * densityFactor * scale
-        color = palette.deep.toArgb()
-        textAlign = Paint.Align.LEFT
-    }
-    val textWidthPx = textPaint.measureText(text)
-    val sidePaddingDp = heightDp * 0.5f
-    val dotDiameterDp = heightDp * 0.25f
-    val widthDp = sidePaddingDp + dotDiameterDp + 6f + textWidthPx / scale + sidePaddingDp
-    val widthPx = max(1, (widthDp * scale).roundToInt())
-    val heightPx = max(1, (heightDp * scale).roundToInt())
-    val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bitmap)
-    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = palette.soft.toArgb()
+    val barW = dp(3.5f, scale)
+    val barInsetV = dp(8f, scale)
+    val barX = dp(5.5f, scale)
+    val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = palette.accent.copy(alpha = 0.82f).toArgb()
         style = Paint.Style.FILL
     }
-    canvas.drawRoundRect(0f, 0f, widthPx.toFloat(), heightPx.toFloat(), heightPx / 2f, heightPx / 2f, fillPaint)
-    val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = palette.accent.toArgb()
-        style = Paint.Style.FILL
-    }
-    canvas.drawCircle(
-        dpToPx(sidePaddingDp + dotDiameterDp / 2f, scale),
-        heightPx / 2f,
-        dpToPx(dotDiameterDp / 2f, scale),
-        dotPaint
+    canvas.drawRoundRect(
+        RectF(barX, barInsetV, barX + barW, h - barInsetV),
+        barW / 2f,
+        barW / 2f,
+        barPaint
     )
-    val metrics = textPaint.fontMetrics
-    val baseline = heightPx / 2f - (metrics.ascent + metrics.descent) / 2f
-    canvas.drawText(text, dpToPx(sidePaddingDp + dotDiameterDp + 6f, scale), baseline, textPaint)
-    return RenderedImage(bitmap, widthDp, heightDp)
-}
 
-private fun wrapTextLines(paint: Paint, text: String, maxWidthPx: Float): List<String> {
-    val words = text.split(' ')
-    val lines = mutableListOf<String>()
-    var current = ""
-    for (word in words) {
-        val candidate = if (current.isEmpty()) word else "$current $word"
-        if (paint.measureText(candidate) <= maxWidthPx || current.isEmpty()) {
-            current = candidate
-        } else {
-            lines += current
-            current = word
-        }
-    }
-    if (current.isNotEmpty()) lines += current
-    return lines.ifEmpty { listOf("") }
-}
-
-private fun createDailyNoteBitmap(
-    context: Context,
-    widthDp: Float,
-    body: String,
-    palette: WidgetPalette,
-    density: Float,
-    compact: Boolean = false
-): RenderedImage {
-    val scale = density
-    val scaledDensity = context.resources.displayMetrics.scaledDensity
-    val densityFactor = scaledDensity / context.resources.displayMetrics.density
-    val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = typefaceFor(context, R.font.inter, bold = true)
-        textSize = (if (compact) 9f else 10f) * densityFactor * scale
-        color = palette.deep.toArgb()
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
-            letterSpacing = 0.06f
-        }
-    }
-    // The note body is today's insight headline, so it reads as a title.
-    val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = typefaceFor(context, R.font.inter, bold = true)
-        textSize = (if (compact) 13f else 14f) * densityFactor * scale
-        color = Color(0xFF2A211E).toArgb()
-    }
-    val padX = dpToPx(if (compact) 12f else 14f, scale)
-    val maxTextWidth = max(1f, widthDp * scale - padX * 2f)
-    var bodySizeSp = if (compact) 13f else 14f
-    var lines = wrapTextLines(bodyPaint, body, maxTextWidth)
-    // Keep the title to one line at narrow widths by easing the size down
-    // slightly instead of letting the card grow taller.
-    while (lines.size > 1 && bodySizeSp > 10.5f) {
-        bodySizeSp -= 0.5f
-        bodyPaint.textSize = bodySizeSp * densityFactor * scale
-        lines = wrapTextLines(bodyPaint, body, maxTextWidth)
-    }
-    val lineHeightDp = max(14f, bodySizeSp + 4f)
-    val lineHeightPx = dpToPx(lineHeightDp, scale)
-    val topPadDp = if (compact) 9f else 12f
-    val labelHeightDp = if (compact) 11f else 13f
-    val gapDp = if (compact) 3f else 4f
-    val heightDp = topPadDp + labelHeightDp + gapDp + lines.size * lineHeightDp + topPadDp
-    val widthPx = max(1, (widthDp * scale).roundToInt())
-    val heightPx = max(1, (heightDp * scale).roundToInt())
-    val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bitmap)
-    val radius = dpToPx(if (compact) 14f else 16f, scale)
-    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = palette.soft.toArgb()
-        style = Paint.Style.FILL
-    }
-    canvas.drawRoundRect(0f, 0f, widthPx.toFloat(), heightPx.toFloat(), radius, radius, fillPaint)
-
-    val labelMetrics = labelPaint.fontMetrics
-    var baseline = dpToPx(topPadDp, scale) - labelMetrics.ascent
-    canvas.drawText("DAILY NOTE", padX, baseline, labelPaint)
-
-    val bodyMetrics = bodyPaint.fontMetrics
-    baseline = dpToPx(topPadDp, scale) + (labelMetrics.descent - labelMetrics.ascent) + dpToPx(gapDp, scale) - bodyMetrics.ascent
+    val metrics = paint.fontMetrics
+    val totalTextH = lines.size * dp(lineHDp, scale)
+    var baseline = (h - totalTextH) / 2f + (dp(lineHDp, scale) - (metrics.ascent + metrics.descent)) / 2f
     lines.forEach { line ->
-        canvas.drawText(line, padX, baseline, bodyPaint)
-        baseline += lineHeightPx
+        canvas.drawText(line, dp(padLeftDp, scale), baseline, paint)
+        baseline += dp(lineHDp, scale)
     }
+
     return RenderedImage(bitmap, widthDp, heightDp)
 }
 
-private fun createHintBitmap(
+private fun drawCheckmark(canvas: Canvas, cx: Float, cy: Float, sizePx: Float, colorArgb: Int) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = colorArgb
+        style = Paint.Style.STROKE
+        strokeWidth = sizePx * 0.22f
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    val path = Path().apply {
+        moveTo(cx - sizePx * 0.42f, cy + sizePx * 0.02f)
+        lineTo(cx - sizePx * 0.10f, cy + sizePx * 0.34f)
+        lineTo(cx + sizePx * 0.45f, cy - sizePx * 0.30f)
+    }
+    canvas.drawPath(path, paint)
+}
+
+private fun computeSharedChipTextSp(
     context: Context,
-    text: String,
-    positive: Boolean,
-    palette: WidgetPalette,
-    density: Float
-): RenderedImage {
-    val scale = density
-    val scaledDensity = context.resources.displayMetrics.scaledDensity
-    val densityFactor = scaledDensity / context.resources.displayMetrics.density
-    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    labels: List<String>,
+    chipWidthDp: Float,
+    chipHeightDp: Float,
+    scale: Float
+): Float {
+    var sizeSp = when {
+        chipHeightDp <= 28f -> 10.6f
+        chipHeightDp <= 32f -> 11.4f
+        else -> 12.2f
+    }
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = typefaceFor(context, R.font.inter, bold = true)
-        textSize = 11f * densityFactor * scale
-        color = if (positive) android.graphics.Color.WHITE else palette.deep.toArgb()
-        textAlign = Paint.Align.CENTER
+        textSize = dp(sizeSp, scale)
     }
-    val heightDp = 26f
-    val widthDp = max(72f, textPaint.measureText(text) / scale + 28f)
-    val widthPx = max(1, (widthDp * scale).roundToInt())
-    val heightPx = max(1, (heightDp * scale).roundToInt())
-    val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bitmap)
-    val radius = heightPx / 2f
-    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = if (positive) palette.accent.toArgb() else palette.soft.toArgb()
+    // Reserve space for checkmark + gap on selected chips so all labels stay identical in size.
+    val maxTextPx = max(12f, dp(chipWidthDp - 10f - 9.5f - 3.5f, scale))
+    var guard = 0
+    while (labels.any { paint.measureText(it) > maxTextPx } && sizeSp > 8.8f && guard < 20) {
+        sizeSp *= 0.94f
+        paint.textSize = dp(sizeSp, scale)
+        guard++
     }
-    canvas.drawRoundRect(0f, 0f, widthPx.toFloat(), heightPx.toFloat(), radius, radius, fillPaint)
-    val metrics = textPaint.fontMetrics
-    val baseline = heightPx / 2f - (metrics.ascent + metrics.descent) / 2f
-    canvas.drawText(text, widthPx / 2f, baseline, textPaint)
-    return RenderedImage(bitmap, widthDp, heightDp)
+    return sizeSp
 }
 
 private fun createChipBitmap(
@@ -986,55 +1104,131 @@ private fun createChipBitmap(
     widthDp: Float,
     heightDp: Float,
     selected: Boolean,
+    textSizeSp: Float,
     palette: WidgetPalette,
-    density: Float
+    scale: Float
 ): Bitmap {
-    val scale = density
-    val scaledDensity = context.resources.displayMetrics.scaledDensity
-    val densityFactor = scaledDensity / context.resources.displayMetrics.density
-    val widthPx = max(1, (widthDp * scale).roundToInt())
-    val heightPx = max(1, (heightDp * scale).roundToInt())
-    val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+    val w = max(1, (widthDp * scale).roundToInt())
+    val h = max(1, (heightDp * scale).roundToInt())
+    val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
-    val radius = heightPx / 2f
-    val rect = RectF(0f, 0f, widthPx.toFloat(), heightPx.toFloat())
+    val radius = h / 2f
+
+    val fillColor = if (selected) {
+        palette.accent
+    } else {
+        lerp(Color.White, palette.soft, 0.48f)
+    }
     val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = if (selected) {
-            palette.accent.toArgb()
-        } else {
-            android.graphics.Color.argb(230, 255, 253, 249)
-        }
+        color = fillColor.toArgb()
     }
-    canvas.drawRoundRect(rect, radius, radius, fillPaint)
+    canvas.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), radius, radius, fillPaint)
+
+    val borderPx = dp(if (selected) 1.2f else 1.0f, scale)
     val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = dpToPx(1f, scale)
-        color = if (selected) palette.accent.toArgb() else Color(0xFFDCD1C4).toArgb()
+        strokeWidth = borderPx
+        color = if (selected) {
+            palette.deep.copy(alpha = 0.25f).toArgb()
+        } else {
+            palette.accent.copy(alpha = 0.30f).toArgb()
+        }
     }
-    val inset = dpToPx(0.5f, scale)
+    val inset = borderPx / 2f
     canvas.drawRoundRect(
-        RectF(inset, inset, widthPx - inset, heightPx - inset),
-        radius,
-        radius,
+        RectF(inset, inset, w - inset, h - inset),
+        radius - inset,
+        radius - inset,
         borderPaint
     )
+
     val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = typefaceFor(context, R.font.inter, bold = true)
-        textSize = 11f * densityFactor * scale
-        color = if (selected) android.graphics.Color.WHITE else Color(0xFF2A211E).toArgb()
-        textAlign = Paint.Align.CENTER
+        textSize = dp(textSizeSp, scale)
+        color = if (selected) android.graphics.Color.WHITE else palette.deep.toArgb()
+        textAlign = Paint.Align.LEFT
     }
-    // Shrink the label slightly on narrow launcher allocations instead of
-    // letting it spill into the neighbouring pills.
-    val maxTextWidthPx = widthPx - dpToPx(12f, scale)
-    var guard = 0
-    while (textPaint.measureText(label) > maxTextWidthPx && guard < 24) {
-        textPaint.textSize *= 0.94f
-        guard++
+
+    val checkSizePx = if (selected) dp(9.5f, scale) else 0f
+    val checkGapPx = if (selected) dp(3.5f, scale) else 0f
+    val maxTextPx = max(12f, w - dp(10f, scale) - checkSizePx - checkGapPx)
+    val displayText = ellipsizeSingleLine(textPaint, label, maxTextPx)
+    val textWidth = textPaint.measureText(displayText)
+    val contentW = checkSizePx + checkGapPx + textWidth
+    val startX = (w - contentW) / 2f
+
+    if (selected) {
+        drawCheckmark(
+            canvas = canvas,
+            cx = startX + checkSizePx / 2f,
+            cy = h / 2f,
+            sizePx = checkSizePx,
+            colorArgb = android.graphics.Color.WHITE
+        )
     }
+
     val metrics = textPaint.fontMetrics
-    val baseline = heightPx / 2f - (metrics.ascent + metrics.descent) / 2f
-    canvas.drawText(label, widthPx / 2f, baseline, textPaint)
+    val baseline = h / 2f - (metrics.ascent + metrics.descent) / 2f
+    canvas.drawText(displayText, startX + checkSizePx + checkGapPx, baseline, textPaint)
     return bitmap
+}
+
+private fun createHintBitmap(
+    context: Context,
+    text: String,
+    positive: Boolean,
+    palette: WidgetPalette,
+    scale: Float
+): RenderedImage {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = typefaceFor(context, R.font.inter, bold = true)
+        textSize = dp(11.8f, scale)
+        color = android.graphics.Color.WHITE
+        textAlign = Paint.Align.LEFT
+    }
+    val iconSizePx = if (positive) dp(11f, scale) else 0f
+    val iconGapPx = if (positive) dp(5f, scale) else 0f
+    val padXPx = dp(14f, scale)
+    val heightDp = 29f
+    val h = max(1, (heightDp * scale).roundToInt())
+    val w = max(dp(84f, scale).roundToInt(), ceil(padXPx * 2f + iconSizePx + iconGapPx + paint.measureText(text)).roundToInt())
+    val widthDp = w / scale
+    val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val radius = h / 2f
+
+    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = (if (positive) palette.accent else palette.deep).toArgb()
+    }
+    canvas.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), radius, radius, fillPaint)
+
+    val rimPx = dp(1.1f, scale)
+    val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = rimPx
+        color = Color.White.copy(alpha = 0.72f).toArgb()
+    }
+    canvas.drawRoundRect(
+        RectF(rimPx / 2f, rimPx / 2f, w - rimPx / 2f, h - rimPx / 2f),
+        radius - rimPx / 2f,
+        radius - rimPx / 2f,
+        rimPaint
+    )
+
+    if (positive) {
+        drawCheckmark(
+            canvas = canvas,
+            cx = padXPx + iconSizePx / 2f,
+            cy = h / 2f,
+            sizePx = iconSizePx,
+            colorArgb = android.graphics.Color.WHITE
+        )
+    }
+
+    val metrics = paint.fontMetrics
+    val baseline = h / 2f - (metrics.ascent + metrics.descent) / 2f
+    canvas.drawText(text, padXPx + iconSizePx + iconGapPx, baseline, paint)
+    return RenderedImage(bitmap, widthDp, heightDp)
 }

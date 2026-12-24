@@ -117,7 +117,7 @@ class CycleRepository(
         targetDate: SimpleDate,
         signals: List<DailySignalEntity> = emptyList()
     ): DailyInsight {
-        val cycleDay = CycleEngine.calculateCycleDay(
+        val cycleDay = CycleEngine.calculateActualCycleDay(
             lastPeriodStartDate = config.lastPeriodStartDate,
             averageCycleLength = config.averageCycleLength,
             targetDate = targetDate
