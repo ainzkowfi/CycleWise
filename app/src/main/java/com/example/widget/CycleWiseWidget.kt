@@ -327,7 +327,7 @@ private fun CycleWiseWidgetContent(data: WidgetData) {
             tabular = true
         )
     }
-    val headline = rememberNextPhaseHeadline(data)
+    val headline = currentPhaseHeadline(data)
     val rightColumnWidthDp = remember(contentWidthDp, ringSizeDp) {
         max(120f, contentWidthDp - ringSizeDp - if (compact) 12f else 16f)
     }
@@ -581,17 +581,9 @@ private fun CycleWiseWidgetContent(data: WidgetData) {
     }
 }
 
-private fun rememberNextPhaseHeadline(data: WidgetData): String {
-    val insight = data.insight
-    val boundaries = data.boundaries
-    val nextStart = when (insight.phase.id) {
-        PhaseId.MENSTRUAL -> boundaries.follicularRange.first
-        PhaseId.FOLLICULAR -> boundaries.ovulatoryRange.first
-        PhaseId.OVULATORY -> boundaries.lutealRange.first
-        PhaseId.LUTEAL -> boundaries.cycleLength + 1
-    }
-    val days = (nextStart - insight.cycleDay).coerceAtLeast(1)
-    return if (days == 1) "Next phase tomorrow" else "Next phase in ${days}d"
+private fun currentPhaseHeadline(data: WidgetData): String {
+    // The headline states the phase you are currently in.
+    return data.insight.phase.name
 }
 
 private fun dpToPx(dp: Float, scale: Float): Float = dp * scale

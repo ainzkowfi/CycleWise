@@ -227,9 +227,15 @@ class CycleRepository(
         query: String,
         match: SymptomMatchResult
     ) {
+        val dateIso = insight.targetDate.toIsoString()
+        // Guard against double-logging the same symptom on the same day
+        // (e.g. widget quick-log and the app both logging it).
+        if (symptomLogDao.logsForDateAndTitle(dateIso, match.symptom.symptom).isNotEmpty()) {
+            return
+        }
         symptomLogDao.insertLog(
             SymptomLogEntity(
-                dateIso = insight.targetDate.toIsoString(),
+                dateIso = dateIso,
                 cycleDay = insight.cycleDay,
                 phaseId = insight.phase.id.name,
                 subPhaseLabel = insight.subPhaseLabel,

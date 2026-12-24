@@ -200,11 +200,10 @@ fun PhaseCalendarCard(
                                     dimmed = hasFocus && !matchesFocus,
                                     onClick = {
                                         // Focus only: never changes the day shown elsewhere.
-                                        if (matchesFocus) {
-                                            onFocusChange(null, null)
-                                        } else {
-                                            onFocusChange(occurrenceStart.toIsoString(), phase.name)
-                                        }
+                                        // Tapping the already-focused date keeps the
+                                        // focus on that date; only the card body
+                                        // (or a legend tap) clears it.
+                                        onFocusChange(occurrenceStart.toIsoString(), phase.name)
                                     }
                                 )
                             }
