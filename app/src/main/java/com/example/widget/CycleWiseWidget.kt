@@ -12,8 +12,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.core.content.res.ResourcesCompat
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.currentState
 import androidx.glance.Image
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
@@ -27,7 +31,9 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.appwidget.updateAll
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -56,6 +62,7 @@ import com.example.domain.model.PhaseId
 import com.example.domain.model.SimpleDate
 import com.example.domain.model.SubPhaseId
 import com.example.domain.model.SymptomEntry
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlin.math.ceil
 import kotlin.math.max
@@ -89,6 +96,11 @@ private class RenderedImage(
 )
 
 private val SymptomIdKey = ActionParameters.Key<String>("cyclewise_widget_symptom_id")
+
+// Transient feedback hint shown after a quick-log tap ("Bloating logged").
+private val FeedbackMessageKey = stringPreferencesKey("feedback_message")
+private val FeedbackAtKey = longPreferencesKey("feedback_at_ms")
+private const val FEEDBACK_HINT_MS = 4_500L
 
 private val widgetQuickLogDefinitions = listOf(
     "luteal_bloating" to "Bloating",
@@ -195,6 +207,9 @@ class CycleWiseWidget : GlanceAppWidget() {
     // generated card bitmap keeps perfectly circular corners at any size.
     override val sizeMode: SizeMode = SizeMode.Exact
 
+    // Preferences state carries the transient quick-log feedback hint.
+    override val stateDefinition = PreferencesGlanceStateDefinition
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val data = loadWidgetData(context)
         provideContent {
@@ -223,12 +238,26 @@ class ToggleWidgetSymptomAction : ActionCallback {
             ?: SymptomMatcher.matchSymptom(entry.symptom, data.insight)
                 .firstOrNull { it.symptom.id == symptomId }
             ?: return
-        repository.toggleSymptomLog(
+        val logged = repository.toggleSymptomLog(
             insight = data.insight,
             query = entry.symptom,
             match = match
         )
-        CycleWiseWidget().updateAll(appContext)
+        val label = widgetQuickLogDefinitions.firstOrNull { it.first == symptomId }?.second
+            ?: entry.symptom
+        val message = if (logged) "$label logged" else "$label removed"
+        updateAppWidgetState(appContext, glanceId) { prefs ->
+            prefs[FeedbackMessageKey] = message
+            prefs[FeedbackAtKey] = System.currentTimeMillis()
+        }
+        CycleWiseWidget().update(appContext, glanceId)
+        // Clear the hint shortly after so the widget returns to its calm state.
+        delay(FEEDBACK_HINT_MS)
+        updateAppWidgetState(appContext, glanceId) { prefs ->
+            prefs.remove(FeedbackMessageKey)
+            prefs.remove(FeedbackAtKey)
+        }
+        CycleWiseWidget().update(appContext, glanceId)
     }
 }
 
@@ -354,6 +383,20 @@ private fun CycleWiseWidgetContent(data: WidgetData) {
     }
     val chipWidthDp = remember(chipsWidthDp) {
         max(36f, (chipsWidthDp - 18f) / 4f)
+    }
+    val feedbackPrefs = currentState<Preferences>()
+    val feedbackMessage = feedbackPrefs[FeedbackMessageKey]
+    val feedbackAt = feedbackPrefs[FeedbackAtKey] ?: 0L
+    val showFeedback = !feedbackMessage.isNullOrBlank() &&
+        (System.currentTimeMillis() - feedbackAt) in 0 until FEEDBACK_HINT_MS
+    val hintBitmap = remember(feedbackMessage, palette) {
+        createHintBitmap(
+            context = context,
+            text = feedbackMessage.orEmpty(),
+            positive = feedbackMessage?.endsWith("logged") == true,
+            palette = palette,
+            density = density
+        )
     }
     val chipBitmaps = remember(chipWidthDp, chipHeightDp, data.selectedSymptomIds, palette) {
         data.options.associate { option ->
@@ -515,6 +558,24 @@ private fun CycleWiseWidgetContent(data: WidgetData) {
                         Spacer(modifier = GlanceModifier.width(6.dp))
                     }
                 }
+            }
+        }
+
+        if (showFeedback && feedbackMessage != null) {
+            Box(
+                modifier = GlanceModifier
+                    .fillMaxSize()
+                    .padding(bottom = (contentPaddingDp + chipHeightDp + 10f).dp),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                Image(
+                    provider = androidx.glance.ImageProvider(hintBitmap.bitmap),
+                    contentDescription = feedbackMessage,
+                    modifier = GlanceModifier
+                        .width(hintBitmap.widthDp.dp)
+                        .height(hintBitmap.heightDp.dp),
+                    contentScale = ContentScale.Fit
+                )
             }
         }
     }
@@ -890,6 +951,40 @@ private fun createDailyNoteBitmap(
         canvas.drawText(line, padX, baseline, bodyPaint)
         baseline += lineHeightPx
     }
+    return RenderedImage(bitmap, widthDp, heightDp)
+}
+
+private fun createHintBitmap(
+    context: Context,
+    text: String,
+    positive: Boolean,
+    palette: WidgetPalette,
+    density: Float
+): RenderedImage {
+    val scale = density
+    val scaledDensity = context.resources.displayMetrics.scaledDensity
+    val densityFactor = scaledDensity / context.resources.displayMetrics.density
+    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = typefaceFor(context, R.font.inter, bold = true)
+        textSize = 11f * densityFactor * scale
+        color = if (positive) android.graphics.Color.WHITE else palette.deep.toArgb()
+        textAlign = Paint.Align.CENTER
+    }
+    val heightDp = 26f
+    val widthDp = max(72f, textPaint.measureText(text) / scale + 28f)
+    val widthPx = max(1, (widthDp * scale).roundToInt())
+    val heightPx = max(1, (heightDp * scale).roundToInt())
+    val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val radius = heightPx / 2f
+    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = if (positive) palette.accent.toArgb() else palette.soft.toArgb()
+    }
+    canvas.drawRoundRect(0f, 0f, widthPx.toFloat(), heightPx.toFloat(), radius, radius, fillPaint)
+    val metrics = textPaint.fontMetrics
+    val baseline = heightPx / 2f - (metrics.ascent + metrics.descent) / 2f
+    canvas.drawText(text, widthPx / 2f, baseline, textPaint)
     return RenderedImage(bitmap, widthDp, heightDp)
 }
 
